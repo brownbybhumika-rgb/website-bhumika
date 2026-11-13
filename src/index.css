@@ -1,0 +1,107 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #140c08;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #140c08;
+  color: #F4EEE5;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom Luxury Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #140c08;
+}
+::-webkit-scrollbar-thumb {
+  background: #C6A477;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #D5B57A;
+}
+
+/* Glassmorphism Luxury Utilities with Espresso & Gold Tones */
+.glass-panel {
+  background: rgba(36, 23, 16, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(198, 164, 119, 0.18);
+}
+
+.glass-panel-gold {
+  background: linear-gradient(135deg, rgba(198, 164, 119, 0.12) 0%, rgba(36, 23, 16, 0.85) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(198, 164, 119, 0.32);
+}
+
+.glass-panel-dark {
+  background: rgba(20, 12, 8, 0.75);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(198, 164, 119, 0.12);
+}
+
+.gold-text-gradient {
+  background: linear-gradient(135deg, #FAF4E8 0%, #D5B57A 40%, #C6A477 75%, #87663A 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.espresso-text-gradient {
+  background: linear-gradient(135deg, #F4EEE5 0%, #DECDBD 50%, #C6A477 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.gold-border-glow {
+  box-shadow: 0 0 25px rgba(198, 164, 119, 0.18), inset 0 0 15px rgba(198, 164, 119, 0.08);
+}
+
+.espresso-glow {
+  box-shadow: 0 10px 40px rgba(20, 12, 8, 0.8);
+}
+
+/* 3D Perspective utilities */
+.perspective-1000 {
+  perspective: 1000px;
+}
+.perspective-1500 {
+  perspective: 1500px;
+}
+.transform-style-3d {
+  transform-style: preserve-3d;
+}
+
+/* Subtle background grain / luxury ambient */
+.bg-espresso-noise {
+  background-image: radial-gradient(rgba(198, 164, 119, 0.04) 1px, transparent 0);
+  background-size: 28px 28px;
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
