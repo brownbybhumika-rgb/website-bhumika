@@ -6,19 +6,18 @@ import { Sparkles, Calendar, ArrowRight, ChevronDown, ChevronUp, ChevronLeft, Ch
 
 gsap.registerPlugin(ScrollTrigger);
 
-// Exact start and end timestamps for each of the 10 services in the master video
-// Matched to the exact cut frames (e.g. Bhumika haircut completes at 2.08s / 00:02:02)
+// Exact start and end timestamps for each of the 9 authentic video scenes in the master reel
+// Perfectly synchronized 1:1 with each service scene from start to cut frame completion
 const SERVICE_TIMESTAMPS = [
-  { index: 0, start: 0.00, end: 1.04, name: "Ladies' Haircut & Blowdry" },
-  { index: 1, start: 1.05, end: 2.08, name: "Creative Director Bhumika Signature" },
+  { index: 0, start: 0.00, end: 1.15, name: "Ladies' Haircut & Blowdry" },
+  { index: 1, start: 1.15, end: 2.08, name: "Creative Director Bhumika Signature" },
   { index: 2, start: 2.08, end: 3.40, name: "Color Classics & French Balayage" },
   { index: 3, start: 3.40, end: 4.80, name: "Nashi Spa & Restorative Treatments" },
-  { index: 4, start: 4.80, end: 5.90, name: "Advanced Skin & Clinical Facials" },
-  { index: 5, start: 5.90, end: 6.90, name: "Therapeutic Massages & Reflexology" },
-  { index: 6, start: 6.90, end: 7.90, name: "Pedilogix & Bombini Nail Rituals" },
-  { index: 7, start: 7.90, end: 8.70, name: "Male Grooming Concept" },
-  { index: 8, start: 8.70, end: 9.40, name: "Bleach, De-Tan & Body Polishing" },
-  { index: 9, start: 9.40, end: 10.00, name: "Italian RICA & Peel-Off Waxing" }
+  { index: 4, start: 4.80, end: 5.80, name: "Advanced Skin & Clinical Facials" },
+  { index: 5, start: 5.80, end: 6.80, name: "Therapeutic Massages & Reflexology" },
+  { index: 6, start: 6.80, end: 7.90, name: "Pedilogix & Bombini Nail Rituals" },
+  { index: 7, start: 7.90, end: 8.90, name: "Male Grooming Concept" },
+  { index: 8, start: 8.90, end: 10.00, name: "Italian RICA & Peel-Off Waxing" }
 ];
 
 /**
@@ -211,6 +210,7 @@ export default function ServicesCatalogue({ onSelectService }) {
   const containerRef = useRef(null);
   const stickyRef = useRef(null);
   const videoRef = useRef(null);
+  const overlayRef = useRef(null);
   const scrollTriggerRef = useRef(null);
   const cardElementsRef = useRef([]);
 
@@ -310,9 +310,27 @@ export default function ServicesCatalogue({ onSelectService }) {
             }
           }
 
-          // 2. CARD POP-UP ANIMATION:
-          // Card is 100% hidden while scene is playing so full-bleed video is unobstructed!
-          // Card feeds in and pops up only as the video reaches completion and hard stops!
+          // 2. CARD POP-UP & DYNAMIC OVERLAY ANIMATION:
+          // Overlay and card are 100% hidden while scene is playing so full-bleed video is 100% bright & unobstructed!
+          // Overlay and card feed in together only as the video reaches completion and hard stops!
+          let activeOverlayOpacity = 0;
+          if (localProgress < 0.65) {
+            activeOverlayOpacity = 0;
+          } else if (localProgress < 0.75) {
+            activeOverlayOpacity = (localProgress - 0.65) / 0.10;
+          } else {
+            activeOverlayOpacity = 1;
+          }
+
+          // If previous section card is feeding out, smooth previous overlay out
+          if (localProgress < 0.12 && stepIndex > 0) {
+            activeOverlayOpacity = Math.max(0, 1 - (localProgress / 0.12));
+          }
+
+          if (overlayRef.current) {
+            overlayRef.current.style.opacity = String(activeOverlayOpacity);
+          }
+
           const cards = cardElementsRef.current;
           cards.forEach((cardEl, i) => {
             if (!cardEl) return;
@@ -422,17 +440,26 @@ export default function ServicesCatalogue({ onSelectService }) {
             muted
             playsInline
             preload="auto"
-            className="w-full h-full object-cover object-center filter brightness-[0.65] contrast-[1.08] transition-all duration-300"
+            className="w-full h-full object-cover object-center filter brightness-100 contrast-100 transition-none"
           />
 
-          {/* Luxury Atelier Cinematic Lighting Overlays */}
-          <div className="absolute inset-0 bg-gradient-to-t from-espresso-950/95 via-espresso-950/30 to-espresso-950/80 pointer-events-none" />
-          <div className="absolute inset-0 bg-gradient-to-r from-espresso-950/80 via-transparent to-espresso-950/80 pointer-events-none" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(16,8,5,0.75)_100%)] pointer-events-none" />
-
-          {/* Ambient Lighting Glows */}
-          <div className="absolute top-1/4 right-10 w-[600px] h-[600px] bg-champagne-500/10 rounded-full blur-[140px] pointer-events-none" />
-          <div className="absolute top-2/3 left-10 w-[550px] h-[550px] bg-espresso-800/40 rounded-full blur-[120px] pointer-events-none" />
+          {/* 
+            DYNAMIC DIMMER OVERLAY:
+            Strictly controlled via ScrollTrigger RAF!
+            Opacity = 0 while video plays (100% bright, pure video).
+            Opacity fades in ONLY when the service card pops up at the hard stop.
+          */}
+          <div 
+            ref={overlayRef}
+            className="absolute inset-0 pointer-events-none z-10 transition-none"
+            style={{ opacity: 0 }}
+          >
+            {/* Atelier vignette & subtle backdrop to ensure glass card text legibility */}
+            <div className="absolute inset-0 bg-espresso-950/70 backdrop-blur-[2px]" />
+            <div className="absolute inset-0 bg-gradient-to-t from-espresso-950/90 via-espresso-950/40 to-espresso-950/70" />
+            <div className="absolute inset-0 bg-gradient-to-r from-espresso-950/70 via-transparent to-espresso-950/70" />
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(16,8,5,0.85)_100%)]" />
+          </div>
         </div>
 
         {/* ============================================================== */}

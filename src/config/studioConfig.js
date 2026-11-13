@@ -367,28 +367,6 @@ export const STUDIO_CONFIG = {
       ]
     },
     {
-      id: "club-bleach-detan",
-      title: "Bleach, De-Tan & Body Polishing",
-      department: "Bleach & De-Tan",
-      startingPrice: "Starts ₹600",
-      priceRange: "₹600 – ₹6,000",
-      tagline: "Full-body lactic radiance, deep tan reversal & velvet micro-crystal polishing",
-      image: "/images/service-detan.jpg",
-      video: "/videos/service-detan.mp4",
-      highlight: false,
-      serviceCount: 8,
-      services: [
-        { name: "De-Tan Full Body", price: "₹5,000", desc: "Comprehensive sun-exposure reversal" },
-        { name: "Luxury Body Polishing", price: "₹6,000", desc: "Multi-grain scrub, steam & gold oil glaze" },
-        { name: "Regular Body Polishing", price: "₹4,000", desc: "Exfoliation & moisture hydration" },
-        { name: "Full Body Bleach", price: "₹4,000", desc: "Gentle dermal brightening" },
-        { name: "Legs Bleach", price: "₹1,200", desc: "Targeted tone evenness" },
-        { name: "Arms Bleach", price: "₹1,000", desc: "Skin softening & hair blending" },
-        { name: "Full Back / Front", price: "₹1,000", desc: "Torso tone clarifying" },
-        { name: "Face Bleach", price: "₹600", desc: "Instant facial glow activation" }
-      ]
-    },
-    {
       id: "club-rica-waxing",
       title: "Italian RICA & Peel-Off Waxing",
       department: "Waxing & Threading",
