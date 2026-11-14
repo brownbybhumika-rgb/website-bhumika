@@ -75,33 +75,9 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
     return 3;
   }, []);
 
-  // Handle video completion and cinematic auto-transition to next section
+  // Video completion callback: loop smoothly without auto-scrolling the page
   const handleTransformationComplete = useCallback(() => {
-    if (hasTriggeredTransitionRef.current) return;
-    hasTriggeredTransitionRef.current = true;
-    setHasCompleted(true);
-    setIsPlaying(false);
-
-    // Pause video at final royal reveal frame
-    if (videoRef.current) {
-      videoRef.current.pause();
-    }
-
-    // Only auto-transition if user is still in the hero section (has not scrolled away manually)
-    if (window.scrollY < 200) {
-      setIsTransitioning(true);
-
-      // Graceful pause on final royal bride reveal, then glide down to Services (Salon Highlights)
-      setTimeout(() => {
-        const servicesSection = document.getElementById('services');
-        if (servicesSection) {
-          servicesSection.scrollIntoView({ behavior: 'smooth' });
-        }
-        setTimeout(() => {
-          setIsTransitioning(false);
-        }, 1400);
-      }, 850);
-    }
+    // Keep user in full control of scrolling — no forced auto-scroll
   }, []);
 
   // Initialize and start continuous video playback
@@ -112,7 +88,7 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
     video.muted = true;
     video.volume = 0;
     video.playsInline = true;
-    video.loop = false; // Do not loop continuously; play through once
+    video.loop = true; // Loop gracefully for a continuous ambient luxury hero experience
 
     // Start video playback immediately on landing
     const startPlayback = () => {
@@ -300,35 +276,6 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
 
   return (
     <>
-      {/* Cinematic Transition Curtain to Next Section */}
-      <div 
-        className={`fixed inset-0 z-[100] transition-all duration-700 flex flex-col items-center justify-center bg-espresso-950/95 backdrop-blur-md ${
-          isTransitioning ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-        }`}
-      >
-        {/* Subtle golden optical flare sweep */}
-        <div className="absolute inset-0 bg-gradient-to-tr from-champagne-500/10 via-warmIvory/5 to-transparent pointer-events-none" />
-        
-        <div className="text-center space-y-4 px-6 relative z-10 max-w-lg">
-          <div className="flex items-center justify-center space-x-2 text-champagne-400 font-mono text-xs uppercase tracking-[0.3em]">
-            <span className="w-2 h-2 rounded-full bg-champagne-400 inline-block animate-ping" />
-            <span>THE BRIDAL REVEAL COMPLETE</span>
-          </div>
-          
-          <h2 className="font-serif text-3xl sm:text-5xl text-warmIvory font-light italic leading-tight">
-            Entering Salon Highlights
-          </h2>
-          
-          <p className="text-xs sm:text-sm font-mono uppercase tracking-[0.35em] text-champagne-300/80">
-            Curated Services • Official Studio Tariff
-          </p>
-
-          <div className="pt-2 flex justify-center">
-            <span className="w-12 h-px bg-gradient-to-r from-transparent via-champagne-400 to-transparent" />
-          </div>
-        </div>
-      </div>
-
       <section 
         ref={sectionRef} 
         id="transformation"

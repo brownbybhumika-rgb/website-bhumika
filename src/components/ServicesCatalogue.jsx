@@ -468,6 +468,46 @@ export default function ServicesCatalogue({ onSelectService }) {
     }
   }, [total, transitionToStep, exitToNextSection, exitToPrevSection]);
 
+  // Snapping into Services to prevent half-and-half stranded views
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let snapTimeout = null;
+    let isSnapping = false;
+
+    const checkSnap = () => {
+      if (isObserverActiveRef.current || isSnapping) return;
+      const rect = container.getBoundingClientRect();
+      const vh = window.innerHeight;
+
+      // If user scrolled down from Hero and Services is partially visible (between 10% and 80% in view)
+      if (rect.top > 20 && rect.top < vh * 0.75) {
+        isSnapping = true;
+        clearTimeout(snapTimeout);
+        window.scrollTo({ top: container.offsetTop, behavior: 'smooth' });
+        snapTimeout = setTimeout(() => {
+          isSnapping = false;
+        }, 700);
+      }
+      // If user scrolled up from below and Services is partially in view
+      else if (rect.bottom < vh - 20 && rect.bottom > vh * 0.25) {
+        isSnapping = true;
+        clearTimeout(snapTimeout);
+        window.scrollTo({ top: container.offsetTop, behavior: 'smooth' });
+        snapTimeout = setTimeout(() => {
+          isSnapping = false;
+        }, 700);
+      }
+    };
+
+    window.addEventListener('scroll', checkSnap, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', checkSnap);
+      if (snapTimeout) clearTimeout(snapTimeout);
+    };
+  }, []);
+
   // ScrollTrigger: Detect when Services section enters viewport & activate state machine
   useEffect(() => {
     const container = containerRef.current;
