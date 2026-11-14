@@ -39,8 +39,6 @@ function FloatingTariffCard({
   const [showRates, setShowRates] = useState(false);
   const [glareStyle, setGlareStyle] = useState({ opacity: 0 });
 
-  const isEven = index % 2 === 0;
-
   const handleMouseMove = (e) => {
     if (showRates) return;
     const card = cardRef.current;
@@ -63,12 +61,10 @@ function FloatingTariffCard({
   return (
     <div
       ref={cardRefCallback}
-      className={`absolute inset-0 flex items-center p-3 sm:p-6 lg:p-12 select-none will-change-transform ${
-        isEven ? 'justify-center lg:justify-end' : 'justify-center lg:justify-start'
-      }`}
+      className="absolute inset-0 flex items-center justify-center p-3 sm:p-6 lg:p-8 select-none will-change-transform"
       style={{
         opacity: 0,
-        transform: 'translate3d(0, 24px, 0)',
+        transform: 'translate3d(0, 36px, 0) scale3d(0.92, 0.92, 1)',
         pointerEvents: 'none'
       }}
     >
@@ -76,7 +72,7 @@ function FloatingTariffCard({
         ref={cardRef}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        className="w-full max-w-lg lg:max-w-xl relative will-change-transform"
+        className="w-full max-w-lg lg:max-w-2xl relative will-change-transform"
       >
         <div className="relative rounded-2xl sm:rounded-3xl p-6 sm:p-8 bg-espresso-950/85 backdrop-blur-2xl border border-champagne-500/40 shadow-[0_30px_70px_rgba(0,0,0,0.92)] hover:border-champagne-500/70 transition-all duration-300 overflow-hidden">
           
@@ -301,9 +297,9 @@ export default function ServicesCatalogue({ onSelectService }) {
       cardElementsRef.current.forEach((el, idx) => {
         if (!el) return;
         if (idx === targetStep) {
-          gsap.set(el, { opacity: 1, y: 0, pointerEvents: 'auto' });
+          gsap.set(el, { opacity: 1, y: 0, scale: 1, pointerEvents: 'auto' });
         } else {
-          gsap.set(el, { opacity: 0, y: 24, pointerEvents: 'none' });
+          gsap.set(el, { opacity: 0, y: 36, scale: 0.90, pointerEvents: 'none' });
         }
       });
       if (overlayRef.current) gsap.set(overlayRef.current, { opacity: 1 });
@@ -316,8 +312,8 @@ export default function ServicesCatalogue({ onSelectService }) {
     }
 
     const duration = isInitial ? 1.05 : 0.95;
-    const exitDuration = 0.22;
-    const enterDuration = 0.32;
+    const exitDuration = 0.28;
+    const enterDuration = 0.42;
     const enterStartTime = duration - enterDuration;
 
     const tl = gsap.timeline({
@@ -329,13 +325,14 @@ export default function ServicesCatalogue({ onSelectService }) {
 
     currentTweenRef.current = tl;
 
-    // 1. Hide current card and fade overlay to 0 immediately (clean, bright video during motion)
+    // 1. Hide current card: smooth glide, subtle scale down & fade out
     if (!isInitial && cardElementsRef.current[fromStep]) {
       tl.to(cardElementsRef.current[fromStep], {
         opacity: 0,
-        y: isForward ? -20 : 20,
+        y: isForward ? -32 : 32,
+        scale: 0.92,
         duration: exitDuration,
-        ease: "power2.in",
+        ease: "power2.inOut",
         onComplete: () => {
           if (cardElementsRef.current[fromStep]) {
             cardElementsRef.current[fromStep].style.pointerEvents = 'none';
@@ -365,13 +362,13 @@ export default function ServicesCatalogue({ onSelectService }) {
       }
     }, 0);
 
-    // 4. Final 0.3s as camera settles: Bring in target card & dimmer overlay together
+    // 4. Final 0.42s as camera settles: Bring in centered target card & dimmer overlay together
     const targetCardEl = cardElementsRef.current[targetStep];
     if (targetCardEl) {
       gsap.set(targetCardEl, {
         opacity: 0,
-        y: isForward ? 24 : -24,
-        scale: 0.96
+        y: isForward ? 40 : -40,
+        scale: 0.90
       });
 
       tl.to(targetCardEl, {
@@ -379,7 +376,7 @@ export default function ServicesCatalogue({ onSelectService }) {
         y: 0,
         scale: 1,
         duration: enterDuration,
-        ease: "power2.out",
+        ease: "power3.out",
         onStart: () => {
           targetCardEl.style.pointerEvents = 'auto';
         }
@@ -397,7 +394,7 @@ export default function ServicesCatalogue({ onSelectService }) {
     // Ensure all other inactive cards remain hidden
     cardElementsRef.current.forEach((el, idx) => {
       if (!el || idx === targetStep || (!isInitial && idx === fromStep)) return;
-      gsap.set(el, { opacity: 0, y: 24, pointerEvents: 'none' });
+      gsap.set(el, { opacity: 0, y: 36, scale: 0.90, pointerEvents: 'none' });
     });
 
   }, [total]);
