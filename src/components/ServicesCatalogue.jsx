@@ -692,7 +692,7 @@ export default function ServicesCatalogue({ onSelectService }) {
             </div>
 
             {/* Stepper Controls */}
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-1.5">
               <button
                 onClick={() => handleGesture('up')}
                 disabled={activeStep === 0}
@@ -705,11 +705,6 @@ export default function ServicesCatalogue({ onSelectService }) {
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-
-              {/* Step Badge */}
-              <span className="px-3 py-1 rounded-full text-xs font-mono tracking-widest bg-espresso-900/80 border border-champagne-500/30 text-champagne-200">
-                STEP {String(activeStep + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
-              </span>
 
               <button
                 onClick={() => handleGesture('down')}
@@ -787,49 +782,6 @@ export default function ServicesCatalogue({ onSelectService }) {
           </div>
         </div>
 
-      </div>
-
-      {/* ================================================================ */}
-      {/* 5. MINIMAL LUXURY VERTICAL STEP INDICATOR (DESKTOP)              */}
-      {/* ================================================================ */}
-      <div className="hidden lg:flex fixed right-4 xl:right-8 top-1/2 -translate-y-1/2 z-30 flex-col items-center space-y-3 pointer-events-auto">
-        <div className="font-mono text-[10px] tracking-[0.25em] text-champagne-300 font-semibold mb-1">
-          <span>{String(activeStep + 1).padStart(2, '0')}</span>
-          <span className="text-champagne-500/50 mx-0.5">/</span>
-          <span className="text-champagne-400/60">{String(total).padStart(2, '0')}</span>
-        </div>
-
-        <div className="flex flex-col items-center space-y-2 py-1">
-          {clubbedServices.map((srv, idx) => {
-            const isActive = idx === activeStep;
-            return (
-              <button
-                key={idx}
-                onClick={() => transitionToStep(idx)}
-                aria-label={`Jump to ${srv.title}`}
-                className="group relative flex items-center justify-center p-1 focus:outline-none"
-              >
-                {/* Tooltip on Hover */}
-                <span className="absolute right-6 px-2.5 py-1 rounded bg-espresso-950/95 border border-champagne-500/40 text-champagne-200 text-[10px] font-mono whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-50">
-                  {srv.title}
-                </span>
-
-                {/* Vertical Bar / Dot */}
-                <span 
-                  className={`block rounded-full transition-all duration-300 ${
-                    isActive 
-                      ? 'w-1.5 h-6 bg-gradient-to-b from-champagne-300 to-champagne-500 shadow-[0_0_12px_rgba(212,175,55,0.85)]' 
-                      : 'w-1.5 h-1.5 bg-champagne-500/30 group-hover:bg-champagne-400/80 group-hover:scale-150'
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="text-[8px] font-mono uppercase tracking-[0.2em] text-champagne-400/50 [writing-mode:vertical-rl] rotate-180 pt-1">
-          <span>SCROLL STEP</span>
-        </div>
       </div>
 
     </section>
