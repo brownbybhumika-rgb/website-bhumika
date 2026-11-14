@@ -1,14 +1,18 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { Observer } from 'gsap/Observer';
 import { STUDIO_CONFIG } from '../config/studioConfig';
 import { Sparkles, Calendar, ArrowRight, ChevronDown, ChevronUp, ChevronLeft, ChevronRight } from 'lucide-react';
 
-gsap.registerPlugin(ScrollTrigger);
+gsap.registerPlugin(ScrollTrigger, Observer);
 
-// Exact start and end timestamps for each of the 9 authentic video scenes in the master reel
-// Perfectly synchronized 1:1 with each service scene from start to cut frame completion
-const SERVICE_TIMESTAMPS = [
+// ============================================================================
+// CONFIGURABLE STEP TIMESTAMPS (SECONDS)
+// Checkpoint timestamps for each service scene in the master reel.
+// Adjust exact pause frames here to fine-tune landing positions.
+// ============================================================================
+export const SERVICE_STEP_TIMESTAMPS = [
   { index: 0, start: 0.00, end: 1.15, name: "Ladies' Haircut & Blowdry" },
   { index: 1, start: 1.15, end: 2.08, name: "Creative Director Bhumika Signature" },
   { index: 2, start: 2.08, end: 3.40, name: "Color Classics & French Balayage" },
@@ -17,7 +21,7 @@ const SERVICE_TIMESTAMPS = [
   { index: 5, start: 5.80, end: 6.80, name: "Therapeutic Massages & Reflexology" },
   { index: 6, start: 6.80, end: 7.90, name: "Pedilogix & Bombini Nail Rituals" },
   { index: 7, start: 7.90, end: 8.90, name: "Male Grooming Concept" },
-  { index: 8, start: 8.90, end: 10.00, name: "Italian RICA & Peel-Off Waxing" }
+  { index: 8, start: 8.90, end: 10.00, name: "Italian RICA & Peel-Off Waxing" },
 ];
 
 /**
@@ -36,9 +40,8 @@ function FloatingTariffCard({
   const [showRates, setShowRates] = useState(false);
   const [glareStyle, setGlareStyle] = useState({ opacity: 0 });
 
-  const isEven = index % 2 === 0; // 0, 2, 4, 6, 8 -> Card on Right | 1, 3, 5, 7, 9 -> Card on Left
+  const isEven = index % 2 === 0;
 
-  // Specular sheen on cursor move
   const handleMouseMove = (e) => {
     if (showRates) return;
     const card = cardRef.current;
@@ -66,9 +69,8 @@ function FloatingTariffCard({
       }`}
       style={{
         opacity: 0,
-        transform: 'translate3d(0, 25px, 0) scale(0.92)',
-        pointerEvents: 'none',
-        transition: 'none' // Controlled strictly via RAF ScrollTrigger
+        transform: 'translate3d(0, 24px, 0)',
+        pointerEvents: 'none'
       }}
     >
       <div 
@@ -201,215 +203,428 @@ function FloatingTariffCard({
 }
 
 /**
- * Salon Highlights — Scroll-Play-HardStop Interaction
- * 1. User scrolls -> Video plays through the service scene first
- * 2. At scene completion -> Video HARD STOPS and the card pops up
- * 3. User scrolls again for next section -> Card feeds out, next scene plays, hard stops, and next card pops up
+ * Pinned Step-Driven State Machine Services Section
+ * - Zero-Jitter discrete step playback (T0 -> T1 -> T2 ... TN)
+ * - Zero empty scroll zones: full 100vh viewport
+ * - Minimal vertical step indicator with click-to-jump
+ * - Bidirectional 60fps seek with GOP=1 I-frame reel
  */
 export default function ServicesCatalogue({ onSelectService }) {
   const containerRef = useRef(null);
-  const stickyRef = useRef(null);
   const videoRef = useRef(null);
   const overlayRef = useRef(null);
-  const scrollTriggerRef = useRef(null);
   const cardElementsRef = useRef([]);
 
   const clubbedServices = STUDIO_CONFIG.clubbedServices || [];
   const total = clubbedServices.length;
 
-  const [activeIndex, setActiveIndex] = useState(0);
-  const activeIndexRef = useRef(0);
+  // Active step state
+  const [activeStep, setActiveStep] = useState(0);
+  const activeStepRef = useRef(0);
+  const isTransitioningRef = useRef(false);
+  const hasEnteredRef = useRef(false);
+  const isObserverActiveRef = useRef(false);
+  const observerInstanceRef = useRef(null);
+  const currentTweenRef = useRef(null);
+  const videoProxyRef = useRef({ time: 0 });
 
+  // Preload Flow reel as local Blob URL for zero-latency seeking
   useEffect(() => {
-    activeIndexRef.current = activeIndex;
-  }, [activeIndex]);
+    let isCancelled = false;
+    let objectUrl = null;
 
-  // Video strictly paused: strictly plays/scrubs with user scroll
+    fetch('/videos/services-master-reel.mp4')
+      .then((res) => {
+        if (!res.ok) throw new Error('Video fetch response not ok');
+        return res.blob();
+      })
+      .then((blob) => {
+        if (isCancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        if (videoRef.current) {
+          videoRef.current.src = objectUrl;
+          videoRef.current.load();
+        }
+      })
+      .catch((err) => {
+        console.warn('Preload fallback to direct file URL:', err);
+      });
+
+    return () => {
+      isCancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, []);
+
+  // Sync activeStepRef with activeStep state
+  useEffect(() => {
+    activeStepRef.current = activeStep;
+  }, [activeStep]);
+
+  // Initial video setup: paused at 0.00s
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-
     video.muted = true;
     video.playsInline = true;
     video.pause();
-    video.currentTime = 0.001;
+    video.currentTime = 0.00;
   }, []);
 
-  // Programmatic scroll to card hard stop
-  const scrollToCard = useCallback((targetIndex) => {
-    if (targetIndex < 0 || targetIndex >= total) return;
-    if (!containerRef.current) return;
+  /**
+   * Central Step-by-Step Transition Controller
+   * Tweens video from fromTime to toTime at 60fps, dims overlay during motion,
+   * and slides in the new card during the final 0.3s of segment landing.
+   */
+  const transitionToStep = useCallback((targetStep, isInitial = false) => {
+    if (targetStep < 0 || targetStep >= total) return;
+    if (isTransitioningRef.current && !isInitial) return;
 
-    const container = containerRef.current;
-    const containerTop = container.offsetTop;
-    const scrollableDistance = container.offsetHeight - window.innerHeight;
-    // Hard stop position for each card is at (targetIndex + 0.82) / total
-    const targetY = containerTop + ((targetIndex + 0.82) / total) * scrollableDistance;
+    const fromStep = activeStepRef.current;
+    const isForward = targetStep >= fromStep;
+    const video = videoRef.current;
+    if (!video) return;
 
-    window.scrollTo({
-      top: Math.round(targetY),
-      behavior: 'smooth'
+    isTransitioningRef.current = true;
+    activeStepRef.current = targetStep;
+    setActiveStep(targetStep);
+
+    const targetTime = SERVICE_STEP_TIMESTAMPS[targetStep].end;
+    const startTime = isInitial ? 0.00 : video.currentTime;
+    videoProxyRef.current.time = startTime;
+
+    // Support prefers-reduced-motion
+    const prefersReducedMotion = typeof window !== 'undefined' && 
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion) {
+      video.currentTime = targetTime;
+      cardElementsRef.current.forEach((el, idx) => {
+        if (!el) return;
+        if (idx === targetStep) {
+          gsap.set(el, { opacity: 1, y: 0, pointerEvents: 'auto' });
+        } else {
+          gsap.set(el, { opacity: 0, y: 24, pointerEvents: 'none' });
+        }
+      });
+      if (overlayRef.current) gsap.set(overlayRef.current, { opacity: 1 });
+      isTransitioningRef.current = false;
+      return;
+    }
+
+    if (currentTweenRef.current) {
+      currentTweenRef.current.kill();
+    }
+
+    const duration = isInitial ? 1.05 : 0.95;
+    const exitDuration = 0.22;
+    const enterDuration = 0.32;
+    const enterStartTime = duration - enterDuration;
+
+    const tl = gsap.timeline({
+      onComplete: () => {
+        video.currentTime = targetTime;
+        isTransitioningRef.current = false;
+      }
     });
+
+    currentTweenRef.current = tl;
+
+    // 1. Hide current card and fade overlay to 0 immediately (clean, bright video during motion)
+    if (!isInitial && cardElementsRef.current[fromStep]) {
+      tl.to(cardElementsRef.current[fromStep], {
+        opacity: 0,
+        y: isForward ? -20 : 20,
+        duration: exitDuration,
+        ease: "power2.in",
+        onComplete: () => {
+          if (cardElementsRef.current[fromStep]) {
+            cardElementsRef.current[fromStep].style.pointerEvents = 'none';
+          }
+        }
+      }, 0);
+    }
+
+    // 2. Clear dimmer overlay to pure 0 so video is 100% bright & crisp during movement
+    if (overlayRef.current) {
+      tl.to(overlayRef.current, {
+        opacity: 0,
+        duration: exitDuration,
+        ease: "power2.out"
+      }, 0);
+    }
+
+    // 3. Smooth time-tween of the video currentTime
+    tl.to(videoProxyRef.current, {
+      time: targetTime,
+      duration: duration,
+      ease: "power2.inOut",
+      onUpdate: () => {
+        if (video) {
+          video.currentTime = videoProxyRef.current.time;
+        }
+      }
+    }, 0);
+
+    // 4. Final 0.3s as camera settles: Bring in target card & dimmer overlay together
+    const targetCardEl = cardElementsRef.current[targetStep];
+    if (targetCardEl) {
+      gsap.set(targetCardEl, {
+        opacity: 0,
+        y: isForward ? 24 : -24,
+        scale: 0.96
+      });
+
+      tl.to(targetCardEl, {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        duration: enterDuration,
+        ease: "power2.out",
+        onStart: () => {
+          targetCardEl.style.pointerEvents = 'auto';
+        }
+      }, enterStartTime);
+    }
+
+    if (overlayRef.current) {
+      tl.to(overlayRef.current, {
+        opacity: 1,
+        duration: enterDuration,
+        ease: "power2.out"
+      }, enterStartTime);
+    }
+
+    // Ensure all other inactive cards remain hidden
+    cardElementsRef.current.forEach((el, idx) => {
+      if (!el || idx === targetStep || (!isInitial && idx === fromStep)) return;
+      gsap.set(el, { opacity: 0, y: 24, pointerEvents: 'none' });
+    });
+
   }, [total]);
 
-  const handlePrev = useCallback(() => {
-    if (activeIndex > 0) {
-      scrollToCard(activeIndex - 1);
-    }
-  }, [activeIndex, scrollToCard]);
+  // Exit Release Downward: Unpin & smoothly scroll to next section (#experiences)
+  const exitToNextSection = useCallback(() => {
+    if (isTransitioningRef.current) return;
+    isTransitioningRef.current = true;
 
-  const handleNext = useCallback(() => {
-    if (activeIndex < total - 1) {
-      scrollToCard(activeIndex + 1);
+    if (observerInstanceRef.current) {
+      observerInstanceRef.current.disable();
     }
-  }, [activeIndex, total, scrollToCard]);
+    isObserverActiveRef.current = false;
 
-  // GSAP ScrollTrigger: Direct Scroll-Driven Scrubbing (Zero Snapping Hijack)
-  // 1. User scrolls -> Video plays through that service's scene smoothly to the end
-  // 2. Video hits scene completion -> Hard stops, and the card pops up
-  // 3. User scrolls again -> Previous card feeds out, next video scene plays, hard stops, and next card pops up
+    const nextSection = document.getElementById('experiences');
+    if (nextSection) {
+      nextSection.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      window.scrollBy({ top: window.innerHeight, behavior: 'smooth' });
+    }
+
+    setTimeout(() => {
+      isTransitioningRef.current = false;
+    }, 850);
+  }, []);
+
+  // Exit Release Upward: Unpin & smoothly return to previous section (#transformation)
+  const exitToPrevSection = useCallback(() => {
+    if (isTransitioningRef.current) return;
+    isTransitioningRef.current = true;
+
+    if (observerInstanceRef.current) {
+      observerInstanceRef.current.disable();
+    }
+    isObserverActiveRef.current = false;
+
+    const prevSection = document.getElementById('transformation');
+    if (prevSection) {
+      prevSection.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    setTimeout(() => {
+      isTransitioningRef.current = false;
+      hasEnteredRef.current = false;
+    }, 850);
+  }, []);
+
+  // Central Gesture Dispatcher (Handles Wheel, Swipe, Keyboard, Stepper)
+  const handleGesture = useCallback((direction) => {
+    if (isTransitioningRef.current) return;
+    const current = activeStepRef.current;
+
+    if (direction === 'down') {
+      if (current < total - 1) {
+        transitionToStep(current + 1);
+      } else {
+        exitToNextSection();
+      }
+    } else if (direction === 'up') {
+      if (current > 0) {
+        transitionToStep(current - 1);
+      } else {
+        exitToPrevSection();
+      }
+    }
+  }, [total, transitionToStep, exitToNextSection, exitToPrevSection]);
+
+  // ScrollTrigger: Detect when Services section enters viewport & activate state machine
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     ScrollTrigger.refresh();
 
-    let lastIndex = -1;
-    const ctx = gsap.context(() => {
-      const stepSize = 1 / total;
-
-      const trigger = ScrollTrigger.create({
-        trigger: container,
-        start: "top top",
-        end: "bottom bottom",
-        scrub: 0.1, // Smooth direct response without snapping hijack
-        onUpdate: (self) => {
-          const p = Math.max(0, Math.min(1, self.progress));
-          const stepIndex = Math.min(total - 1, Math.max(0, Math.floor(p / stepSize)));
-          const localProgress = Math.min(1, Math.max(0, (p - stepIndex * stepSize) / stepSize)); // 0 to 1 inside current service
-
-          const currentService = SERVICE_TIMESTAMPS[stepIndex];
-          if (!currentService) return;
-
-          // 1. VIDEO SCRUBBING:
-          // In first 65% of the step, the video plays through that service's scene to completion!
-          // In the remaining 35% of the step, the video HARD STOPS at the end of the scene!
-          const video = videoRef.current;
-          if (video && !isNaN(video.duration)) {
-            let targetTime = currentService.start;
-            if (localProgress < 0.65) {
-              const playProgress = localProgress / 0.65;
-              targetTime = currentService.start + playProgress * (currentService.end - currentService.start);
-            } else {
-              // Complete scene & hard stop at exact cut frame!
-              targetTime = currentService.end;
-            }
-
-            if (Math.abs(video.currentTime - targetTime) > 0.02) {
-              video.currentTime = targetTime;
-            }
-          }
-
-          // 2. CARD POP-UP & DYNAMIC OVERLAY ANIMATION:
-          // Overlay and card are 100% hidden while scene is playing so full-bleed video is 100% bright & unobstructed!
-          // Overlay and card feed in together only as the video reaches completion and hard stops!
-          let activeOverlayOpacity = 0;
-          if (localProgress < 0.65) {
-            activeOverlayOpacity = 0;
-          } else if (localProgress < 0.75) {
-            activeOverlayOpacity = (localProgress - 0.65) / 0.10;
-          } else {
-            activeOverlayOpacity = 1;
-          }
-
-          // If previous section card is feeding out, smooth previous overlay out
-          if (localProgress < 0.12 && stepIndex > 0) {
-            activeOverlayOpacity = Math.max(0, 1 - (localProgress / 0.12));
-          }
-
-          if (overlayRef.current) {
-            overlayRef.current.style.opacity = String(activeOverlayOpacity);
-          }
-
-          const cards = cardElementsRef.current;
-          cards.forEach((cardEl, i) => {
-            if (!cardEl) return;
-
-            if (i === stepIndex) {
-              // Active service
-              if (localProgress < 0.65) {
-                // Video is actively playing; card is hidden
-                cardEl.style.opacity = '0';
-                cardEl.style.transform = 'translate3d(0, 24px, 0) scale(0.92)';
-                cardEl.style.pointerEvents = 'none';
-              } else if (localProgress < 0.75) {
-                // Crisp pop-up animation as video reaches completion & hard stops
-                const t = (localProgress - 0.65) / 0.10; // 0 to 1
-                cardEl.style.opacity = String(t);
-                cardEl.style.transform = `translate3d(0, ${(1 - t) * 20}px, 0) scale(${0.92 + 0.08 * t})`;
-                cardEl.style.pointerEvents = 'none';
-              } else {
-                // Hard stop hold: Card is 100% popped up and interactive!
-                cardEl.style.opacity = '1';
-                cardEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
-                cardEl.style.pointerEvents = 'auto';
-              }
-            } else if (i === stepIndex - 1 && localProgress < 0.12) {
-              // Previous card feeds out cleanly as scroll moves to next section
-              const t = localProgress / 0.12;
-              cardEl.style.opacity = String(Math.max(0, 1 - t));
-              cardEl.style.transform = `translate3d(0, ${-20 * t}px, 0) scale(${1 - 0.08 * t})`;
-              cardEl.style.pointerEvents = 'none';
-            } else {
-              // All other cards completely hidden (zero ghosting, zero overlap)
-              cardEl.style.opacity = '0';
-              cardEl.style.transform = 'translate3d(0, 24px, 0) scale(0.92)';
-              cardEl.style.pointerEvents = 'none';
-            }
-          });
-
-          // 3. Update active index
-          if (stepIndex !== lastIndex) {
-            lastIndex = stepIndex;
-            setActiveIndex(stepIndex);
-          }
+    const trigger = ScrollTrigger.create({
+      trigger: container,
+      start: "top top",
+      end: "bottom top",
+      onEnter: () => {
+        if (isObserverActiveRef.current) return;
+        window.scrollTo({ top: container.offsetTop, behavior: 'auto' });
+        isObserverActiveRef.current = true;
+        if (observerInstanceRef.current) {
+          observerInstanceRef.current.enable();
         }
-      });
-      scrollTriggerRef.current = trigger;
-    }, container);
+
+        // State 0: Auto-play Step 1 (0.0s -> T1) upon entering
+        if (!hasEnteredRef.current) {
+          hasEnteredRef.current = true;
+          transitionToStep(0, true);
+        }
+      },
+      onEnterBack: () => {
+        if (isObserverActiveRef.current) return;
+        window.scrollTo({ top: container.offsetTop, behavior: 'auto' });
+        isObserverActiveRef.current = true;
+        if (observerInstanceRef.current) {
+          observerInstanceRef.current.enable();
+        }
+        // Restore final step when scrolling back up
+        transitionToStep(total - 1);
+      }
+    });
+
+    // Initial check: if already at or inside section on mount
+    const rect = container.getBoundingClientRect();
+    if (rect.top <= 50 && rect.bottom >= window.innerHeight * 0.5) {
+      isObserverActiveRef.current = true;
+      if (observerInstanceRef.current) {
+        observerInstanceRef.current.enable();
+      }
+      if (!hasEnteredRef.current) {
+        hasEnteredRef.current = true;
+        transitionToStep(0, true);
+      }
+    }
 
     return () => {
-      ctx.revert();
+      trigger.kill();
     };
-  }, [total]);
+  }, [total, transitionToStep]);
 
-  // Keyboard navigation when section is in view
+  // GSAP Observer & Native Wheel / Touch Gesture Interceptor
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      const container = containerRef.current;
-      if (!container) return;
-      const rect = container.getBoundingClientRect();
-      const inView = rect.top <= 100 && rect.bottom >= window.innerHeight - 100;
-      if (!inView) return;
+    const obs = Observer.create({
+      target: window,
+      type: "wheel,touch,pointer",
+      wheelSpeed: -1,
+      tolerance: 15,
+      preventDefault: false,
+      onDown: () => {
+        if (!isObserverActiveRef.current) return;
+        handleGesture('down');
+      },
+      onUp: () => {
+        if (!isObserverActiveRef.current) return;
+        handleGesture('up');
+      }
+    });
 
-      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-        if (activeIndexRef.current < total - 1) {
-          e.preventDefault();
-          scrollToCard(activeIndexRef.current + 1);
-        }
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-        if (activeIndexRef.current > 0) {
-          e.preventDefault();
-          scrollToCard(activeIndexRef.current - 1);
+    obs.disable();
+    observerInstanceRef.current = obs;
+
+    // Strict wheel preventDefault to lock native scrolling while inside state machine
+    const onWheel = (e) => {
+      if (isObserverActiveRef.current) {
+        if (e.cancelable) e.preventDefault();
+        if (Math.abs(e.deltaY) > 8) {
+          if (e.deltaY > 0) {
+            handleGesture('down');
+          } else {
+            handleGesture('up');
+          }
         }
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [total, scrollToCard]);
+    // Mobile vertical touch-swipe thresholds (delta > 40px)
+    let touchStartY = 0;
+    let isTouchActive = false;
+
+    const onTouchStart = (e) => {
+      if (!isObserverActiveRef.current) return;
+      touchStartY = e.touches[0].clientY;
+      isTouchActive = true;
+    };
+
+    const onTouchMove = (e) => {
+      if (!isObserverActiveRef.current || !isTouchActive) return;
+      const currentY = e.touches[0].clientY;
+      const deltaY = currentY - touchStartY;
+      if (Math.abs(deltaY) > 5 && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    const onTouchEnd = (e) => {
+      if (!isObserverActiveRef.current || !isTouchActive) return;
+      isTouchActive = false;
+      const endY = e.changedTouches[0].clientY;
+      const deltaY = endY - touchStartY;
+
+      if (Math.abs(deltaY) >= 40) {
+        if (deltaY < 0) {
+          handleGesture('down');
+        } else {
+          handleGesture('up');
+        }
+      }
+    };
+
+    // Keyboard navigation (Arrow keys / PageUp / PageDown)
+    const onKeyDown = (e) => {
+      if (!isObserverActiveRef.current) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+        e.preventDefault();
+        handleGesture('down');
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        handleGesture('up');
+      }
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      obs.kill();
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [handleGesture]);
 
   const handleScrollToPricing = () => {
+    if (observerInstanceRef.current) {
+      observerInstanceRef.current.disable();
+    }
+    isObserverActiveRef.current = false;
     const el = document.getElementById('pricing');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
@@ -418,20 +633,14 @@ export default function ServicesCatalogue({ onSelectService }) {
     <section 
       ref={containerRef}
       id="services" 
-      className="relative w-full bg-espresso-950 text-champagne-100"
-      style={{ height: '700vh' }}
+      className="relative w-full h-screen min-h-[600px] bg-espresso-950 text-champagne-100 overflow-hidden select-none"
+      style={{ height: '100svh' }}
     >
-      {/* 
-        Sticky Viewport Container:
-        Stays pinned at top:0 for all 700vh of scroll distance.
-      */}
-      <div
-        ref={stickyRef}
-        className="sticky top-0 w-full h-screen flex flex-col justify-between pt-20 sm:pt-24 pb-4 sm:pb-6 px-4 sm:px-8 overflow-hidden z-20"
-        style={{ height: '100svh' }}
-      >
+      {/* Viewport Container */}
+      <div className="relative w-full h-full flex flex-col justify-between pt-20 sm:pt-24 pb-4 sm:pb-6 px-4 sm:px-8 overflow-hidden z-20">
+        
         {/* ============================================================== */}
-        {/* 1. FULL-BLEED BACKGROUND VIDEO (Strictly Scrubbed on Scroll)   */}
+        {/* 1. FULL-BLEED BACKGROUND VIDEO (Native Hardware 60fps Playback)*/}
         {/* ============================================================== */}
         <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none z-0">
           <video
@@ -445,16 +654,14 @@ export default function ServicesCatalogue({ onSelectService }) {
 
           {/* 
             DYNAMIC DIMMER OVERLAY:
-            Strictly controlled via ScrollTrigger RAF!
-            Opacity = 0 while video plays (100% bright, pure video).
-            Opacity fades in ONLY when the service card pops up at the hard stop.
+            Opacity = 0 during segment playback (clean, bright video).
+            Opacity = 1 during hard stop to frame the glass tariff card.
           */}
           <div 
             ref={overlayRef}
             className="absolute inset-0 pointer-events-none z-10 transition-none"
             style={{ opacity: 0 }}
           >
-            {/* Atelier vignette & subtle backdrop to ensure glass card text legibility */}
             <div className="absolute inset-0 bg-espresso-950/70 backdrop-blur-[2px]" />
             <div className="absolute inset-0 bg-gradient-to-t from-espresso-950/90 via-espresso-950/40 to-espresso-950/70" />
             <div className="absolute inset-0 bg-gradient-to-r from-espresso-950/70 via-transparent to-espresso-950/70" />
@@ -463,7 +670,7 @@ export default function ServicesCatalogue({ onSelectService }) {
         </div>
 
         {/* ============================================================== */}
-        {/* 2. HEADER & MINIMAL STEPPER CONTROLS                           */}
+        {/* 2. HEADER & STEPPER CONTROLS                                   */}
         {/* ============================================================== */}
         <div className="max-w-6xl mx-auto w-full relative z-20">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-champagne-500/20 pb-3">
@@ -480,23 +687,29 @@ export default function ServicesCatalogue({ onSelectService }) {
             {/* Stepper Controls */}
             <div className="flex items-center space-x-2">
               <button
-                onClick={handlePrev}
-                disabled={activeIndex === 0}
+                onClick={() => handleGesture('up')}
+                disabled={activeStep === 0}
                 aria-label="Previous service"
                 className={`p-2 rounded-full border transition-all ${
-                  activeIndex === 0
+                  activeStep === 0
                     ? 'border-champagne-500/20 text-champagne-500/30 cursor-not-allowed'
                     : 'border-champagne-500/40 text-champagne-300 hover:text-champagne-100 hover:border-champagne-400 bg-espresso-950/70 active:scale-95'
                 }`}
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
+
+              {/* Step Badge */}
+              <span className="px-3 py-1 rounded-full text-xs font-mono tracking-widest bg-espresso-900/80 border border-champagne-500/30 text-champagne-200">
+                STEP {String(activeStep + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+              </span>
+
               <button
-                onClick={handleNext}
-                disabled={activeIndex === total - 1}
+                onClick={() => handleGesture('down')}
+                disabled={activeStep === total - 1}
                 aria-label="Next service"
                 className={`p-2 rounded-full border transition-all ${
-                  activeIndex === total - 1
+                  activeStep === total - 1
                     ? 'border-champagne-500/20 text-champagne-500/30 cursor-not-allowed'
                     : 'border-champagne-500/40 text-champagne-300 hover:text-champagne-100 hover:border-champagne-400 bg-espresso-950/70 active:scale-95'
                 }`}
@@ -509,7 +722,7 @@ export default function ServicesCatalogue({ onSelectService }) {
         </div>
 
         {/* ============================================================== */}
-        {/* 3. CENTER STAGE: 3D STACKED FLOATING TARIFF CARDS              */}
+        {/* 3. CENTER STAGE: 3D FLOATING TARIFF CARDS                      */}
         {/* ============================================================== */}
         <div 
           className="relative w-full max-w-6xl mx-auto h-[62vh] sm:h-[66vh] my-auto flex items-center justify-center overflow-visible z-20"
@@ -531,31 +744,31 @@ export default function ServicesCatalogue({ onSelectService }) {
         </div>
 
         {/* ============================================================== */}
-        {/* 4. BOTTOM SCRUBBER & LINK                                      */}
+        {/* 4. BOTTOM BAR: HORIZONTAL DOTS & PRICING LINK                  */}
         {/* ============================================================== */}
         <div className="max-w-6xl mx-auto w-full relative z-20">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-champagne-500/20 pt-3">
             
-            {/* 10 Indicator Dots with Service Name */}
+            {/* Horizontal Indicators */}
             <div className="flex items-center space-x-1.5 sm:space-x-2">
-              {clubbedServices.map((_, i) => (
+              {clubbedServices.map((srv, i) => (
                 <button
                   key={i}
-                  onClick={() => scrollToCard(i)}
-                  aria-label={`Jump to service ${i + 1}`}
+                  onClick={() => transitionToStep(i)}
+                  aria-label={`Jump to service ${i + 1}: ${srv.title}`}
                   className={`h-1.5 rounded-full transition-all duration-300 ${
-                    i === activeIndex
+                    i === activeStep
                       ? 'w-7 sm:w-9 bg-champagne-400'
                       : 'w-2 sm:w-3 bg-champagne-500/40 hover:bg-champagne-500/70'
                   }`}
                 />
               ))}
               <span className="font-mono text-[10px] text-champagne-300/80 ml-2 hidden sm:inline">
-                {clubbedServices[activeIndex]?.title} • Scroll to traverse atelier film
+                {clubbedServices[activeStep]?.title} • Scroll to traverse atelier film
               </span>
             </div>
 
-            {/* Bottom Link to Full Printed Rate Card */}
+            {/* Bottom Link to Full Menu */}
             <button
               onClick={handleScrollToPricing}
               className="text-[11px] font-mono uppercase tracking-widest text-champagne-400 hover:text-champagne-200 transition-colors inline-flex items-center space-x-1.5"
@@ -568,6 +781,50 @@ export default function ServicesCatalogue({ onSelectService }) {
         </div>
 
       </div>
+
+      {/* ================================================================ */}
+      {/* 5. MINIMAL LUXURY VERTICAL STEP INDICATOR (DESKTOP)              */}
+      {/* ================================================================ */}
+      <div className="hidden lg:flex fixed right-4 xl:right-8 top-1/2 -translate-y-1/2 z-30 flex-col items-center space-y-3 pointer-events-auto">
+        <div className="font-mono text-[10px] tracking-[0.25em] text-champagne-300 font-semibold mb-1">
+          <span>{String(activeStep + 1).padStart(2, '0')}</span>
+          <span className="text-champagne-500/50 mx-0.5">/</span>
+          <span className="text-champagne-400/60">{String(total).padStart(2, '0')}</span>
+        </div>
+
+        <div className="flex flex-col items-center space-y-2 py-1">
+          {clubbedServices.map((srv, idx) => {
+            const isActive = idx === activeStep;
+            return (
+              <button
+                key={idx}
+                onClick={() => transitionToStep(idx)}
+                aria-label={`Jump to ${srv.title}`}
+                className="group relative flex items-center justify-center p-1 focus:outline-none"
+              >
+                {/* Tooltip on Hover */}
+                <span className="absolute right-6 px-2.5 py-1 rounded bg-espresso-950/95 border border-champagne-500/40 text-champagne-200 text-[10px] font-mono whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-50">
+                  {srv.title}
+                </span>
+
+                {/* Vertical Bar / Dot */}
+                <span 
+                  className={`block rounded-full transition-all duration-300 ${
+                    isActive 
+                      ? 'w-1.5 h-6 bg-gradient-to-b from-champagne-300 to-champagne-500 shadow-[0_0_12px_rgba(212,175,55,0.85)]' 
+                      : 'w-1.5 h-1.5 bg-champagne-500/30 group-hover:bg-champagne-400/80 group-hover:scale-150'
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="text-[8px] font-mono uppercase tracking-[0.2em] text-champagne-400/50 [writing-mode:vertical-rl] rotate-180 pt-1">
+          <span>SCROLL STEP</span>
+        </div>
+      </div>
+
     </section>
   );
 }
