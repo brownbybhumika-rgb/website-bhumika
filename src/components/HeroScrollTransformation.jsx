@@ -279,7 +279,7 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
       <section 
         ref={sectionRef} 
         id="transformation"
-        className="relative w-full h-screen h-[100svh] overflow-hidden select-none flex flex-col justify-end bg-espresso-950 text-champagne-100"
+        className="relative w-full h-screen h-[100svh] overflow-hidden select-none flex flex-col justify-end bg-espresso-950 text-champagne-100 snap-start snap-always"
         aria-label="Full-Screen Cinematic Transformation Hero"
       >
         {/* ============================================================== */}

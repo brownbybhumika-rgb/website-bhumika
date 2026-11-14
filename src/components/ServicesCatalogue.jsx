@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Observer } from 'gsap/Observer';
 import { STUDIO_CONFIG } from '../config/studioConfig';
 import { Sparkles, Calendar, ArrowRight, ChevronDown, ChevronUp, ChevronLeft, ChevronRight } from 'lucide-react';
 
-gsap.registerPlugin(ScrollTrigger, Observer);
+gsap.registerPlugin(ScrollTrigger);
 
 // ============================================================================
 // CONFIGURABLE STEP TIMESTAMPS (SECONDS)
@@ -223,8 +222,8 @@ export default function ServicesCatalogue({ onSelectService }) {
   const activeStepRef = useRef(0);
   const isTransitioningRef = useRef(false);
   const hasEnteredRef = useRef(false);
-  const isObserverActiveRef = useRef(false);
-  const observerInstanceRef = useRef(null);
+  const isServicesActiveRef = useRef(false);
+  const isExitingRef = useRef(false);
   const currentTweenRef = useRef(null);
   const videoProxyRef = useRef({ time: 0 });
 
@@ -405,35 +404,30 @@ export default function ServicesCatalogue({ onSelectService }) {
 
   // Exit Release Downward: Unpin & smoothly scroll to next section (#experiences)
   const exitToNextSection = useCallback(() => {
-    if (isTransitioningRef.current) return;
+    if (isTransitioningRef.current || isExitingRef.current) return;
     isTransitioningRef.current = true;
-
-    if (observerInstanceRef.current) {
-      observerInstanceRef.current.disable();
-    }
-    isObserverActiveRef.current = false;
+    isExitingRef.current = true;
+    isServicesActiveRef.current = false;
 
     const nextSection = document.getElementById('experiences');
     if (nextSection) {
-      nextSection.scrollIntoView({ behavior: 'smooth' });
+      window.scrollTo({ top: nextSection.offsetTop, behavior: 'smooth' });
     } else {
       window.scrollBy({ top: window.innerHeight, behavior: 'smooth' });
     }
 
     setTimeout(() => {
       isTransitioningRef.current = false;
-    }, 850);
+      isExitingRef.current = false;
+    }, 950);
   }, []);
 
   // Exit Release Upward: Unpin & smoothly return to previous section (#transformation)
   const exitToPrevSection = useCallback(() => {
-    if (isTransitioningRef.current) return;
+    if (isTransitioningRef.current || isExitingRef.current) return;
     isTransitioningRef.current = true;
-
-    if (observerInstanceRef.current) {
-      observerInstanceRef.current.disable();
-    }
-    isObserverActiveRef.current = false;
+    isExitingRef.current = true;
+    isServicesActiveRef.current = false;
 
     const prevSection = document.getElementById('transformation');
     if (prevSection) {
@@ -444,13 +438,14 @@ export default function ServicesCatalogue({ onSelectService }) {
 
     setTimeout(() => {
       isTransitioningRef.current = false;
+      isExitingRef.current = false;
       hasEnteredRef.current = false;
-    }, 850);
+    }, 950);
   }, []);
 
   // Central Gesture Dispatcher (Handles Wheel, Swipe, Keyboard, Stepper)
   const handleGesture = useCallback((direction) => {
-    if (isTransitioningRef.current) return;
+    if (isTransitioningRef.current || isExitingRef.current) return;
     const current = activeStepRef.current;
 
     if (direction === 'down') {
@@ -468,43 +463,38 @@ export default function ServicesCatalogue({ onSelectService }) {
     }
   }, [total, transitionToStep, exitToNextSection, exitToPrevSection]);
 
-  // Snapping into Services to prevent half-and-half stranded views
+  // Window scroll guard: strictly prevent half-and-half drift while inside services state machine
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    let snapTimeout = null;
-    let isSnapping = false;
-
-    const checkSnap = () => {
-      if (isObserverActiveRef.current || isSnapping) return;
-      const rect = container.getBoundingClientRect();
-      const vh = window.innerHeight;
-
-      // If user scrolled down from Hero and Services is partially visible (between 10% and 80% in view)
-      if (rect.top > 20 && rect.top < vh * 0.75) {
-        isSnapping = true;
-        clearTimeout(snapTimeout);
-        window.scrollTo({ top: container.offsetTop, behavior: 'smooth' });
-        snapTimeout = setTimeout(() => {
-          isSnapping = false;
-        }, 700);
-      }
-      // If user scrolled up from below and Services is partially in view
-      else if (rect.bottom < vh - 20 && rect.bottom > vh * 0.25) {
-        isSnapping = true;
-        clearTimeout(snapTimeout);
-        window.scrollTo({ top: container.offsetTop, behavior: 'smooth' });
-        snapTimeout = setTimeout(() => {
-          isSnapping = false;
-        }, 700);
+    const onScroll = () => {
+      if (isServicesActiveRef.current && !isExitingRef.current && containerRef.current) {
+        const targetY = containerRef.current.offsetTop;
+        if (Math.abs(window.scrollY - targetY) > 2) {
+          window.scrollTo({ top: targetY, behavior: 'instant' });
+        }
       }
     };
 
-    window.addEventListener('scroll', checkSnap, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      window.removeEventListener('scroll', checkSnap);
-      if (snapTimeout) clearTimeout(snapTimeout);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
+  // Listen for unlock events from external navigation (navbar / booking modal)
+  useEffect(() => {
+    const handleUnlock = () => {
+      isServicesActiveRef.current = false;
+      isExitingRef.current = true;
+      setTimeout(() => {
+        isExitingRef.current = false;
+      }, 1000);
+    };
+
+    window.addEventListener('unlock-services-scroll', handleUnlock);
+    window.addEventListener('reset-hero-transformation', handleUnlock);
+    return () => {
+      window.removeEventListener('unlock-services-scroll', handleUnlock);
+      window.removeEventListener('reset-hero-transformation', handleUnlock);
     };
   }, []);
 
@@ -515,43 +505,33 @@ export default function ServicesCatalogue({ onSelectService }) {
 
     ScrollTrigger.refresh();
 
+    const lockToServices = () => {
+      if (isExitingRef.current) return;
+      isServicesActiveRef.current = true;
+      window.scrollTo({ top: container.offsetTop, behavior: 'instant' });
+    };
+
     const trigger = ScrollTrigger.create({
       trigger: container,
-      start: "top top",
+      start: "top top+=60",
       end: "bottom top",
       onEnter: () => {
-        if (isObserverActiveRef.current) return;
-        window.scrollTo({ top: container.offsetTop, behavior: 'auto' });
-        isObserverActiveRef.current = true;
-        if (observerInstanceRef.current) {
-          observerInstanceRef.current.enable();
-        }
-
-        // State 0: Auto-play Step 1 (0.0s -> T1) upon entering
+        lockToServices();
         if (!hasEnteredRef.current) {
           hasEnteredRef.current = true;
           transitionToStep(0, true);
         }
       },
       onEnterBack: () => {
-        if (isObserverActiveRef.current) return;
-        window.scrollTo({ top: container.offsetTop, behavior: 'auto' });
-        isObserverActiveRef.current = true;
-        if (observerInstanceRef.current) {
-          observerInstanceRef.current.enable();
-        }
-        // Restore final step when scrolling back up
+        lockToServices();
         transitionToStep(total - 1);
       }
     });
 
     // Initial check: if already at or inside section on mount
     const rect = container.getBoundingClientRect();
-    if (rect.top <= 50 && rect.bottom >= window.innerHeight * 0.5) {
-      isObserverActiveRef.current = true;
-      if (observerInstanceRef.current) {
-        observerInstanceRef.current.enable();
-      }
+    if (rect.top <= 60 && rect.bottom >= window.innerHeight * 0.5) {
+      lockToServices();
       if (!hasEnteredRef.current) {
         hasEnteredRef.current = true;
         transitionToStep(0, true);
@@ -563,31 +543,18 @@ export default function ServicesCatalogue({ onSelectService }) {
     };
   }, [total, transitionToStep]);
 
-  // GSAP Observer & Native Wheel / Touch Gesture Interceptor
+  // Native Gesture Interceptor: Wheel, Mobile Touch-Swipe & Keyboard Navigation
   useEffect(() => {
-    const obs = Observer.create({
-      target: window,
-      type: "wheel,touch,pointer",
-      wheelSpeed: -1,
-      tolerance: 15,
-      preventDefault: false,
-      onDown: () => {
-        if (!isObserverActiveRef.current) return;
-        handleGesture('down');
-      },
-      onUp: () => {
-        if (!isObserverActiveRef.current) return;
-        handleGesture('up');
-      }
-    });
-
-    obs.disable();
-    observerInstanceRef.current = obs;
-
     // Strict wheel preventDefault to lock native scrolling while inside state machine
     const onWheel = (e) => {
-      if (isObserverActiveRef.current) {
+      if (isServicesActiveRef.current && !isExitingRef.current) {
+        // Let user scroll inside rates accordion popup if open
+        if (e.target && e.target.closest && e.target.closest('.overflow-y-auto')) {
+          return;
+        }
+
         if (e.cancelable) e.preventDefault();
+
         if (Math.abs(e.deltaY) > 8) {
           if (e.deltaY > 0) {
             handleGesture('down');
@@ -598,18 +565,21 @@ export default function ServicesCatalogue({ onSelectService }) {
       }
     };
 
-    // Mobile vertical touch-swipe thresholds (delta > 40px)
+    // Mobile vertical touch-swipe thresholds (delta > 35px)
     let touchStartY = 0;
     let isTouchActive = false;
 
     const onTouchStart = (e) => {
-      if (!isObserverActiveRef.current) return;
+      if (!isServicesActiveRef.current || isExitingRef.current) return;
       touchStartY = e.touches[0].clientY;
       isTouchActive = true;
     };
 
     const onTouchMove = (e) => {
-      if (!isObserverActiveRef.current || !isTouchActive) return;
+      if (!isServicesActiveRef.current || !isTouchActive || isExitingRef.current) return;
+      if (e.target && e.target.closest && e.target.closest('.overflow-y-auto')) {
+        return;
+      }
       const currentY = e.touches[0].clientY;
       const deltaY = currentY - touchStartY;
       if (Math.abs(deltaY) > 5 && e.cancelable) {
@@ -618,12 +588,12 @@ export default function ServicesCatalogue({ onSelectService }) {
     };
 
     const onTouchEnd = (e) => {
-      if (!isObserverActiveRef.current || !isTouchActive) return;
+      if (!isServicesActiveRef.current || !isTouchActive || isExitingRef.current) return;
       isTouchActive = false;
       const endY = e.changedTouches[0].clientY;
       const deltaY = endY - touchStartY;
 
-      if (Math.abs(deltaY) >= 40) {
+      if (Math.abs(deltaY) >= 35) {
         if (deltaY < 0) {
           handleGesture('down');
         } else {
@@ -634,7 +604,7 @@ export default function ServicesCatalogue({ onSelectService }) {
 
     // Keyboard navigation (Arrow keys / PageUp / PageDown)
     const onKeyDown = (e) => {
-      if (!isObserverActiveRef.current) return;
+      if (!isServicesActiveRef.current || isExitingRef.current) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
         e.preventDefault();
         handleGesture('down');
@@ -651,7 +621,6 @@ export default function ServicesCatalogue({ onSelectService }) {
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      obs.kill();
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
@@ -661,19 +630,20 @@ export default function ServicesCatalogue({ onSelectService }) {
   }, [handleGesture]);
 
   const handleScrollToPricing = () => {
-    if (observerInstanceRef.current) {
-      observerInstanceRef.current.disable();
-    }
-    isObserverActiveRef.current = false;
+    isServicesActiveRef.current = false;
+    isExitingRef.current = true;
     const el = document.getElementById('pricing');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
+    setTimeout(() => {
+      isExitingRef.current = false;
+    }, 1000);
   };
 
   return (
     <section 
       ref={containerRef}
       id="services" 
-      className="relative w-full h-screen min-h-[600px] bg-espresso-950 text-champagne-100 overflow-hidden select-none"
+      className="relative w-full h-screen min-h-[600px] bg-espresso-950 text-champagne-100 overflow-hidden select-none snap-start snap-always"
       style={{ height: '100svh' }}
     >
       {/* Viewport Container */}

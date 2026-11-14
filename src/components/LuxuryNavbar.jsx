@@ -28,6 +28,7 @@ export default function LuxuryNavbar({ onBookClick }) {
   const handleNavClick = (e, href) => {
     e.preventDefault();
     setMobileMenuOpen(false);
+    window.dispatchEvent(new CustomEvent('unlock-services-scroll'));
     if (href === '#transformation') {
       window.dispatchEvent(new CustomEvent('reset-hero-transformation'));
     }
