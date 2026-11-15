@@ -689,7 +689,8 @@ export const STUDIO_CONFIG = {
         "Executive Styling Finish"
       ],
       priceGuide: "Haircut ₹700 • Beard ₹450",
-      image: "/images/men-grooming.jpg"
+      image: "/images/experiences/mens-grooming-poster.jpg",
+      video: "/videos/experiences/mens-grooming.mp4"
     }
   ],
 
