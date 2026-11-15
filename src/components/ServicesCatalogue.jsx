@@ -11,6 +11,16 @@ gsap.registerPlugin(ScrollTrigger);
 // Checkpoint timestamps for each service scene in the master reel.
 // Adjust exact pause frames here to fine-tune landing positions.
 // ============================================================================
+// Dimmer opacity held while the reel is moving between scenes.
+// Deliberately NOT 0: fading the dimmer fully off and back on for every step
+// reads as a hard brightness flash (very visible when stepping quickly), and it
+// exposes the raw <video> at exactly the moment it is mid-seek and has no frame.
+const OVERLAY_MOTION_OPACITY = 0.45;
+
+// Reel is encoded at 24fps; seeks finer than one frame are wasted work that
+// keeps the decoder in a permanent "seeking" state (readyState drops to 1).
+const FRAME_DURATION = 1 / 24;
+
 export const SERVICE_STEP_TIMESTAMPS = [
   { index: 0, start: 0.00, end: 1.15, name: "Ladies' Haircut & Blowdry" },
   { index: 1, start: 1.15, end: 2.08, name: "Creative Director Bhumika Signature" },
@@ -20,7 +30,7 @@ export const SERVICE_STEP_TIMESTAMPS = [
   { index: 5, start: 5.80, end: 6.80, name: "Therapeutic Massages & Reflexology" },
   { index: 6, start: 6.80, end: 7.90, name: "Pedilogix & Bombini Nail Rituals" },
   { index: 7, start: 7.90, end: 8.90, name: "Male Grooming Concept" },
-  { index: 8, start: 8.90, end: 10.00, name: "Italian RICA & Peel-Off Waxing" },
+  { index: 8, start: 8.90, end: 9.92, name: "Italian RICA & Peel-Off Waxing" },
 ];
 
 /**
@@ -36,34 +46,39 @@ function FloatingTariffCard({
   cardRefCallback
 }) {
   const cardRef = useRef(null);
+  const glareRef = useRef(null);
   const [showRates, setShowRates] = useState(false);
-  const [glareStyle, setGlareStyle] = useState({ opacity: 0 });
 
+  // Specular glare is written straight to the DOM node: driving it through React
+  // state re-rendered the entire card (and its backdrop-blur layers) on every
+  // single mousemove event, which stutters on top of the playing reel.
   const handleMouseMove = (e) => {
     if (showRates) return;
     const card = cardRef.current;
-    if (!card) return;
+    const glare = glareRef.current;
+    if (!card || !glare) return;
 
     const rect = card.getBoundingClientRect();
-    const xPct = (e.clientX - rect.left) / rect.width;
-    const yPct = (e.clientY - rect.top) / rect.height;
+    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+    const yPct = ((e.clientY - rect.top) / rect.height) * 100;
 
-    setGlareStyle({
-      opacity: 0.5,
-      background: `radial-gradient(circle at ${(xPct * 100).toFixed(1)}% ${(yPct * 100).toFixed(1)}%, rgba(244, 238, 229, 0.22) 0%, rgba(198, 164, 119, 0.15) 35%, transparent 65%)`
-    });
+    glare.style.background = `radial-gradient(circle at ${xPct.toFixed(1)}% ${yPct.toFixed(1)}%, rgba(244, 238, 229, 0.22) 0%, rgba(198, 164, 119, 0.15) 35%, transparent 65%)`;
+    glare.style.opacity = '0.5';
   };
 
   const handleMouseLeave = () => {
-    setGlareStyle({ opacity: 0 });
+    if (glareRef.current) glareRef.current.style.opacity = '0';
   };
 
   return (
     <div
       ref={cardRefCallback}
-      className="absolute inset-0 flex items-center justify-center p-3 sm:p-6 lg:p-8 select-none will-change-transform"
+      className="absolute inset-0 flex items-center justify-center p-3 sm:p-6 lg:p-8 select-none"
       style={{
         opacity: 0,
+        // visibility (driven by GSAP autoAlpha) keeps the 8 inactive cards and
+        // their backdrop-blur layers out of the compositor entirely.
+        visibility: 'hidden',
         transform: 'translate3d(0, 36px, 0) scale3d(0.92, 0.92, 1)',
         pointerEvents: 'none'
       }}
@@ -78,8 +93,9 @@ function FloatingTariffCard({
           
           {/* Specular Glare */}
           <div 
+            ref={glareRef}
             className="absolute inset-0 pointer-events-none z-30 transition-opacity duration-300 rounded-3xl"
-            style={glareStyle}
+            style={{ opacity: 0 }}
           />
 
           {/* Subheader: Index & Department */}
@@ -223,7 +239,12 @@ export default function ServicesCatalogue({ onSelectService }) {
   const currentTweenRef = useRef(null);
   const videoProxyRef = useRef({ time: 0 });
 
-  // Preload Flow reel as local Blob URL for zero-latency seeking
+  // Preload the reel once as a local Blob URL for zero-latency seeking.
+  //
+  // The <video> element deliberately carries NO src attribute in JSX: having both
+  // meant the same 10.8MB reel was fetched three times (attribute + fetch + the
+  // load() after the swap), and swapping src on an element that already held
+  // decoded frames reset it to HAVE_NOTHING — a visible blank flash mid-session.
   useEffect(() => {
     let isCancelled = false;
     let objectUrl = null;
@@ -236,13 +257,18 @@ export default function ServicesCatalogue({ onSelectService }) {
       .then((blob) => {
         if (isCancelled) return;
         objectUrl = URL.createObjectURL(blob);
-        if (videoRef.current) {
-          videoRef.current.src = objectUrl;
-          videoRef.current.load();
-        }
+        const video = videoRef.current;
+        if (!video) return;
+        video.src = objectUrl;
+        video.load();
       })
       .catch((err) => {
-        console.warn('Preload fallback to direct file URL:', err);
+        console.warn('Reel blob preload failed, streaming directly instead:', err);
+        const video = videoRef.current;
+        if (video && !video.src) {
+          video.src = '/videos/services-master-reel.mp4';
+          video.load();
+        }
       });
 
     return () => {
@@ -267,16 +293,62 @@ export default function ServicesCatalogue({ onSelectService }) {
   }, []);
 
   /**
+   * Frame-quantised seek. The reel is 24fps all-intra, so writing currentTime at
+   * 60Hz issued ~2.5 seeks per displayed frame; the decoder never settled and
+   * readyState kept dropping to HAVE_METADATA, which is what made the picture
+   * shimmer while stepping. Skipping sub-frame writes removes that entirely.
+   */
+  const seekVideo = useCallback((video, time) => {
+    if (!video) return;
+    if (Math.abs(video.currentTime - time) < FRAME_DURATION) return;
+    video.currentTime = time;
+  }, []);
+
+  /**
+   * Snap straight to a step with no animation (used on re-entry and on
+   * prefers-reduced-motion). No overlay fade, so no brightness flash.
+   */
+  const settleOnStep = useCallback((step) => {
+    const video = videoRef.current;
+    if (video) {
+      const t = SERVICE_STEP_TIMESTAMPS[step].end;
+      videoProxyRef.current.time = t;
+      seekVideo(video, t);
+    }
+
+    cardElementsRef.current.forEach((el, idx) => {
+      if (!el) return;
+      if (idx === step) {
+        gsap.set(el, { autoAlpha: 1, y: 0, scale: 1, pointerEvents: 'auto' });
+      } else {
+        gsap.set(el, { autoAlpha: 0, y: 36, scale: 0.90, pointerEvents: 'none' });
+      }
+    });
+
+    if (overlayRef.current) gsap.set(overlayRef.current, { opacity: 1 });
+  }, [seekVideo]);
+
+  /**
    * Central Step-by-Step Transition Controller
-   * Tweens video from fromTime to toTime at 60fps, dims overlay during motion,
-   * and slides in the new card during the final 0.3s of segment landing.
+   * Tweens video from fromTime to toTime, dims (never blanks) the overlay during
+   * motion, and slides in the new card as the segment lands.
    */
   const transitionToStep = useCallback((targetStep, isInitial = false) => {
     if (targetStep < 0 || targetStep >= total) return;
     if (isTransitioningRef.current && !isInitial) return;
 
     const fromStep = activeStepRef.current;
-    const isForward = targetStep >= fromStep;
+
+    // Re-requesting the step that is already on screen used to run an exit tween
+    // and an enter tween against the SAME element while fading the dimmer fully
+    // out and back in — a full-screen flash for no visual change. This happened
+    // on every dot click of the active step and on every scroll-up re-entry.
+    if (!isInitial && targetStep === fromStep) {
+      settleOnStep(targetStep);
+      return;
+    }
+
+    const isForward = targetStep > fromStep;
     const video = videoRef.current;
     if (!video) return;
 
@@ -289,20 +361,11 @@ export default function ServicesCatalogue({ onSelectService }) {
     videoProxyRef.current.time = startTime;
 
     // Support prefers-reduced-motion
-    const prefersReducedMotion = typeof window !== 'undefined' && 
+    const prefersReducedMotion = typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (prefersReducedMotion) {
-      video.currentTime = targetTime;
-      cardElementsRef.current.forEach((el, idx) => {
-        if (!el) return;
-        if (idx === targetStep) {
-          gsap.set(el, { opacity: 1, y: 0, scale: 1, pointerEvents: 'auto' });
-        } else {
-          gsap.set(el, { opacity: 0, y: 36, scale: 0.90, pointerEvents: 'none' });
-        }
-      });
-      if (overlayRef.current) gsap.set(overlayRef.current, { opacity: 1 });
+      settleOnStep(targetStep);
       isTransitioningRef.current = false;
       return;
     }
@@ -318,7 +381,7 @@ export default function ServicesCatalogue({ onSelectService }) {
 
     const tl = gsap.timeline({
       onComplete: () => {
-        video.currentTime = targetTime;
+        seekVideo(video, targetTime);
         isTransitioningRef.current = false;
       }
     });
@@ -328,7 +391,7 @@ export default function ServicesCatalogue({ onSelectService }) {
     // 1. Hide current card: smooth glide, subtle scale down & fade out
     if (!isInitial && cardElementsRef.current[fromStep]) {
       tl.to(cardElementsRef.current[fromStep], {
-        opacity: 0,
+        autoAlpha: 0,
         y: isForward ? -32 : 32,
         scale: 0.92,
         duration: exitDuration,
@@ -341,10 +404,12 @@ export default function ServicesCatalogue({ onSelectService }) {
       }, 0);
     }
 
-    // 2. Clear dimmer overlay to pure 0 so video is 100% bright & crisp during movement
+    // 2. Lift the dimmer so the reel reads brighter while the camera moves —
+    //    but only down to OVERLAY_MOTION_OPACITY. Taking it to 0 and back for
+    //    every step is the brightness strobe that reads as flicker.
     if (overlayRef.current) {
       tl.to(overlayRef.current, {
-        opacity: 0,
+        opacity: OVERLAY_MOTION_OPACITY,
         duration: exitDuration,
         ease: "power2.out"
       }, 0);
@@ -356,23 +421,21 @@ export default function ServicesCatalogue({ onSelectService }) {
       duration: duration,
       ease: "power2.inOut",
       onUpdate: () => {
-        if (video) {
-          video.currentTime = videoProxyRef.current.time;
-        }
+        seekVideo(video, videoProxyRef.current.time);
       }
     }, 0);
 
-    // 4. Final 0.42s as camera settles: Bring in centered target card & dimmer overlay together
+    // 4. Final 0.42s as camera settles: bring in centered target card & dimmer
     const targetCardEl = cardElementsRef.current[targetStep];
     if (targetCardEl) {
       gsap.set(targetCardEl, {
-        opacity: 0,
+        autoAlpha: 0,
         y: isForward ? 40 : -40,
         scale: 0.90
       });
 
       tl.to(targetCardEl, {
-        opacity: 1,
+        autoAlpha: 1,
         y: 0,
         scale: 1,
         duration: enterDuration,
@@ -394,10 +457,10 @@ export default function ServicesCatalogue({ onSelectService }) {
     // Ensure all other inactive cards remain hidden
     cardElementsRef.current.forEach((el, idx) => {
       if (!el || idx === targetStep || (!isInitial && idx === fromStep)) return;
-      gsap.set(el, { opacity: 0, y: 36, scale: 0.90, pointerEvents: 'none' });
+      gsap.set(el, { autoAlpha: 0, y: 36, scale: 0.90, pointerEvents: 'none' });
     });
 
-  }, [total]);
+  }, [total, settleOnStep, seekVideo]);
 
   // Exit Release Downward: Unpin & smoothly scroll to next section (#experiences)
   const exitToNextSection = useCallback(() => {
@@ -460,20 +523,40 @@ export default function ServicesCatalogue({ onSelectService }) {
     }
   }, [total, transitionToStep, exitToNextSection, exitToPrevSection]);
 
-  // Window scroll guard: strictly prevent half-and-half drift while inside services state machine
+  // Window scroll guard: prevent half-and-half drift while inside the state machine.
+  //
+  // Correcting on *every* scroll event re-entered itself (each programmatic
+  // scrollTo fires another scroll event) and fought the browser's own snap
+  // animation frame-by-frame, so the page visibly oscillated between two
+  // positions. One correction per animation frame, with the correction's own
+  // echo ignored, holds the viewport without the fight.
   useEffect(() => {
+    let rafId = null;
+    let isCorrecting = false;
+
     const onScroll = () => {
-      if (isServicesActiveRef.current && !isExitingRef.current && containerRef.current) {
-        const targetY = containerRef.current.offsetTop;
+      if (!isServicesActiveRef.current || isExitingRef.current) return;
+      if (isCorrecting || rafId !== null) return;
+
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const container = containerRef.current;
+        if (!container || !isServicesActiveRef.current || isExitingRef.current) return;
+
+        const targetY = container.offsetTop;
         if (Math.abs(window.scrollY - targetY) > 2) {
+          isCorrecting = true;
           window.scrollTo({ top: targetY, behavior: 'instant' });
+          // Release on the next frame so the echo scroll event is ignored.
+          requestAnimationFrame(() => { isCorrecting = false; });
         }
-      }
+      });
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) cancelAnimationFrame(rafId);
     };
   }, []);
 
@@ -484,6 +567,16 @@ export default function ServicesCatalogue({ onSelectService }) {
       isExitingRef.current = true;
       setTimeout(() => {
         isExitingRef.current = false;
+        // If the navigation actually landed on this section, take the lock back —
+        // otherwise the section stays permanently unlocked and scrolls to a
+        // half-and-half view.
+        const container = containerRef.current;
+        if (!container) return;
+        const rect = container.getBoundingClientRect();
+        if (rect.top <= 60 && rect.top > -rect.height * 0.5) {
+          isServicesActiveRef.current = true;
+          window.scrollTo({ top: container.offsetTop, behavior: 'instant' });
+        }
       }, 1000);
     };
 
@@ -517,12 +610,22 @@ export default function ServicesCatalogue({ onSelectService }) {
         if (!hasEnteredRef.current) {
           hasEnteredRef.current = true;
           transitionToStep(0, true);
+        } else {
+          settleOnStep(activeStepRef.current);
         }
       },
       onEnterBack: () => {
         lockToServices();
-        transitionToStep(total - 1);
-      }
+        // Re-entering from below used to call transitionToStep(total - 1), which
+        // flashed the dimmer off, scrubbed the whole reel, and dumped the user on
+        // the LAST service — while they were scrolling up. Restore whatever step
+        // they left on instead, with no animation.
+        settleOnStep(activeStepRef.current);
+      },
+      // Releasing the lock on the way out keeps the scroll guard from yanking the
+      // viewport back when the user leaves by scrollbar, keyboard or anchor link.
+      onLeave: () => { isServicesActiveRef.current = false; },
+      onLeaveBack: () => { isServicesActiveRef.current = false; }
     });
 
     // Initial check: if already at or inside section on mount
@@ -538,7 +641,7 @@ export default function ServicesCatalogue({ onSelectService }) {
     return () => {
       trigger.kill();
     };
-  }, [total, transitionToStep]);
+  }, [total, transitionToStep, settleOnStep]);
 
   // Native Gesture Interceptor: Wheel, Mobile Touch-Swipe & Keyboard Navigation
   useEffect(() => {
@@ -640,7 +743,7 @@ export default function ServicesCatalogue({ onSelectService }) {
     <section 
       ref={containerRef}
       id="services" 
-      className="relative w-full h-screen min-h-[600px] bg-espresso-950 text-champagne-100 overflow-hidden select-none snap-start snap-always"
+      className="relative w-full h-screen min-h-[600px] bg-espresso-950 text-champagne-100 overflow-hidden select-none"
       style={{ height: '100svh' }}
     >
       {/* Viewport Container */}
@@ -650,12 +753,13 @@ export default function ServicesCatalogue({ onSelectService }) {
         {/* 1. FULL-BLEED BACKGROUND VIDEO (Native Hardware 60fps Playback)*/}
         {/* ============================================================== */}
         <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none z-0">
+          {/* src is assigned once from the preloaded Blob (see effect above) */}
           <video
             ref={videoRef}
-            src="/videos/services-master-reel.mp4"
             muted
             playsInline
             preload="auto"
+            poster="/images/hero-poster.jpg"
             className="w-full h-full object-cover object-center filter brightness-100 contrast-100 transition-none"
           />
 

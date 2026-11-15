@@ -644,7 +644,8 @@ export const STUDIO_CONFIG = {
         "Nashi Hair Spa Infusion (₹1,200**)"
       ],
       priceGuide: "Balayage ₹6,500** • Cut ₹1,500",
-      image: "/images/stage-haircut.jpg"
+      image: "/images/experiences/hair-transformation-poster.jpg",
+      video: "/videos/experiences/hair-transformation.mp4"
     },
     {
       id: "skin-glow-exp",

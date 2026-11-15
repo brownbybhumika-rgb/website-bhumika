@@ -7,8 +7,14 @@
 }
 
 html {
-  scroll-behavior: smooth;
-  scroll-snap-type: y proximity;
+  /*
+    NOTE: `scroll-behavior: smooth` and `scroll-snap-type` are deliberately NOT set here.
+    Both fight GSAP ScrollTrigger and the JS viewport lock in ServicesCatalogue:
+    the browser's own snap/smooth animation and the programmatic scroll correction
+    alternate frame-by-frame, which shows up as flicker and jitter.
+    Smooth scrolling is requested explicitly per-call via scrollTo/scrollIntoView
+    ({ behavior: 'smooth' }) where it is actually wanted.
+  */
   background-color: #140c08;
 }
 
