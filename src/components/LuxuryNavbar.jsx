@@ -48,24 +48,25 @@ export default function LuxuryNavbar({ onBookClick }) {
           : 'bg-transparent py-5 sm:py-6'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between">
+      <div className="max-w-[1800px] mx-auto px-4 sm:px-6 flex items-center justify-between">
         
         {/* Brand Wordmark */}
         <a 
           href="#transformation"
           onClick={(e) => handleNavClick(e, '#transformation')}
-          className="flex flex-col group focus:outline-none flex-shrink-0 mr-6"
+          className="flex flex-col group focus:outline-none flex-shrink-0 mr-4 min-[1660px]:mr-6"
         >
           <span className="font-serif text-xl sm:text-2xl font-light tracking-[0.25em] uppercase text-champagne-100 group-hover:text-champagne-300 transition-colors">
             BROWN
           </span>
-          <span className="text-[9px] font-mono tracking-[0.35em] uppercase text-champagne-500 -mt-1 whitespace-nowrap">
-            BY BHŪMIKA • UNISEX SALON PUNE
+          <span className="text-[9px] font-mono tracking-[0.2em] min-[1660px]:tracking-[0.35em] uppercase text-champagne-500 -mt-1 whitespace-nowrap">
+            <span className="min-[1660px]:hidden">BY BHŪMIKA • PUNE</span>
+            <span className="hidden min-[1660px]:inline">BY BHŪMIKA • UNISEX SALON PUNE</span>
           </span>
         </a>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden xl:flex items-center gap-x-5 2xl:gap-x-7 text-xs font-mono tracking-[0.18em] uppercase text-champagne-300/80">
+        <nav className="hidden xl:flex items-center gap-x-4 min-[1660px]:gap-x-7 text-[11px] min-[1660px]:text-xs font-mono tracking-[0.08em] min-[1660px]:tracking-[0.18em] uppercase text-champagne-300/80">
           {navLinks.map((link) => (
             <a
               key={link.label}
@@ -79,10 +80,10 @@ export default function LuxuryNavbar({ onBookClick }) {
         </nav>
 
         {/* Desktop Action Buttons */}
-        <div className="hidden sm:flex items-center space-x-3 flex-shrink-0 ml-6">
+        <div className="hidden sm:flex items-center space-x-2 min-[1660px]:space-x-3 flex-shrink-0 ml-4 min-[1660px]:ml-6">
           <a
             href="/dashboard"
-            className="hidden 2xl:flex px-3 py-1.5 rounded-full text-[10px] font-mono uppercase tracking-widest whitespace-nowrap glass-panel text-champagne-300 hover:text-champagne-100 hover:border-champagne-500/50 transition-all items-center space-x-1"
+            className="hidden min-[1660px]:flex px-3 py-1.5 rounded-full text-[10px] font-mono uppercase tracking-widest whitespace-nowrap glass-panel text-champagne-300 hover:text-champagne-100 hover:border-champagne-500/50 transition-all items-center space-x-1"
             title="Staff & Management Portal"
           >
             <Sparkles className="w-3 h-3 text-champagne-400" />

@@ -238,6 +238,7 @@ export default function ServicesCatalogue({ onSelectService }) {
   const isExitingRef = useRef(false);
   const currentTweenRef = useRef(null);
   const videoProxyRef = useRef({ time: 0 });
+  const entrySettleTimerRef = useRef(null);
 
   // Preload the reel once as a local Blob URL for zero-latency seeking.
   //
@@ -462,6 +463,59 @@ export default function ServicesCatalogue({ onSelectService }) {
 
   }, [total, settleOnStep, seekVideo]);
 
+  /**
+   * Rewind the whole section back to Service 01.
+   * Used whenever the viewer has fully left Salon Highlights and comes back, so
+   * the repertoire always reads from the top instead of resuming mid-list.
+   *
+   * `animate` replays the opening scrub (0.00s -> Service 01 landing frame) and
+   * is used when arriving from above. Arriving from below it snaps instead: a
+   * forward-playing scrub underneath an upward scroll gesture reads as a flash.
+   */
+  const resetToStart = useCallback((animate) => {
+    const video = videoRef.current;
+
+    if (currentTweenRef.current) {
+      currentTweenRef.current.kill();
+      currentTweenRef.current = null;
+    }
+    if (entrySettleTimerRef.current) {
+      clearTimeout(entrySettleTimerRef.current);
+      entrySettleTimerRef.current = null;
+    }
+    isTransitioningRef.current = false;
+    activeStepRef.current = 0;
+    setActiveStep(0);
+
+    if (!animate) {
+      settleOnStep(0);
+      // Hold gestures off briefly. Arriving from below means the viewer is
+      // mid-flick, and the momentum events left in that same gesture would
+      // otherwise fire 'up' at step 0 and eject them straight to the hero —
+      // skipping the section they were scrolling into.
+      isTransitioningRef.current = true;
+      entrySettleTimerRef.current = setTimeout(() => {
+        entrySettleTimerRef.current = null;
+        isTransitioningRef.current = false;
+      }, 500);
+      return;
+    }
+
+    // Park the reel on the opening frame and clear every card before replaying
+    // the intro, so the scrub starts from a settled state rather than jumping
+    // backwards mid-tween.
+    if (video) {
+      videoProxyRef.current.time = 0;
+      seekVideo(video, 0);
+    }
+    cardElementsRef.current.forEach((el) => {
+      if (el) gsap.set(el, { autoAlpha: 0, y: 36, scale: 0.90, pointerEvents: 'none' });
+    });
+    if (overlayRef.current) gsap.set(overlayRef.current, { opacity: 1 });
+
+    transitionToStep(0, true);
+  }, [settleOnStep, seekVideo, transitionToStep]);
+
   // Exit Release Downward: Unpin & smoothly scroll to next section (#experiences)
   const exitToNextSection = useCallback(() => {
     if (isTransitioningRef.current || isExitingRef.current) return;
@@ -605,27 +659,33 @@ export default function ServicesCatalogue({ onSelectService }) {
       trigger: container,
       start: "top top+=60",
       end: "bottom top",
+      // Arriving from above (first visit, or returning after leaving upward):
+      // replay the opening scrub into Service 01.
       onEnter: () => {
         lockToServices();
-        if (!hasEnteredRef.current) {
-          hasEnteredRef.current = true;
-          transitionToStep(0, true);
-        } else {
-          settleOnStep(activeStepRef.current);
-        }
+        hasEnteredRef.current = true;
+        resetToStart(true);
       },
+      // Arriving from below: rewind to Service 01 too, but snap to it.
+      // (This previously called transitionToStep(total - 1), which flashed the
+      // dimmer off, scrubbed the whole reel and dumped the viewer on the LAST
+      // service — while they were scrolling up.)
       onEnterBack: () => {
         lockToServices();
-        // Re-entering from below used to call transitionToStep(total - 1), which
-        // flashed the dimmer off, scrubbed the whole reel, and dumped the user on
-        // the LAST service — while they were scrolling up. Restore whatever step
-        // they left on instead, with no animation.
-        settleOnStep(activeStepRef.current);
+        hasEnteredRef.current = true;
+        resetToStart(false);
       },
       // Releasing the lock on the way out keeps the scroll guard from yanking the
       // viewport back when the user leaves by scrollbar, keyboard or anchor link.
-      onLeave: () => { isServicesActiveRef.current = false; },
-      onLeaveBack: () => { isServicesActiveRef.current = false; }
+      // hasEntered is cleared so the next arrival is treated as a fresh visit.
+      onLeave: () => {
+        isServicesActiveRef.current = false;
+        hasEnteredRef.current = false;
+      },
+      onLeaveBack: () => {
+        isServicesActiveRef.current = false;
+        hasEnteredRef.current = false;
+      }
     });
 
     // Initial check: if already at or inside section on mount
@@ -634,14 +694,18 @@ export default function ServicesCatalogue({ onSelectService }) {
       lockToServices();
       if (!hasEnteredRef.current) {
         hasEnteredRef.current = true;
-        transitionToStep(0, true);
+        resetToStart(true);
       }
     }
 
     return () => {
       trigger.kill();
+      if (entrySettleTimerRef.current) {
+        clearTimeout(entrySettleTimerRef.current);
+        entrySettleTimerRef.current = null;
+      }
     };
-  }, [total, transitionToStep, settleOnStep]);
+  }, [total, resetToStart]);
 
   // Native Gesture Interceptor: Wheel, Mobile Touch-Swipe & Keyboard Navigation
   useEffect(() => {
