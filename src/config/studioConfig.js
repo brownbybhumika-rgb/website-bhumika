@@ -659,7 +659,8 @@ export const STUDIO_CONFIG = {
         "Lymphatic Face & Neck Massage"
       ],
       priceGuide: "Facials from ₹3,000 – ₹4,000",
-      image: "/images/transformation-after.jpg"
+      image: "/images/experiences/korean-glass-glow-poster.jpg",
+      video: "/videos/experiences/korean-glass-glow.mp4"
     },
     {
       id: "bridal-edit-exp",
