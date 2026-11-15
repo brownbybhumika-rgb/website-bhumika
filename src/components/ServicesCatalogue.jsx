@@ -239,6 +239,7 @@ export default function ServicesCatalogue({ onSelectService }) {
   const currentTweenRef = useRef(null);
   const videoProxyRef = useRef({ time: 0 });
   const entrySettleTimerRef = useRef(null);
+  const hasPlayedIntroRef = useRef(false);
 
   // Preload the reel once as a local Blob URL for zero-latency seeking.
   //
@@ -276,6 +277,26 @@ export default function ServicesCatalogue({ onSelectService }) {
       isCancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
+  }, []);
+
+  /**
+   * Take or release the section lock.
+   *
+   * touch-action matters as much as the ref here. On a real phone, the first
+   * touchmove that the compositor decides is a scroll makes every following
+   * touchmove non-cancelable, so preventDefault() silently stops working and the
+   * page scrolls away mid-gesture. Desktop wheel emulation in DevTools never hits
+   * that path, which is why the steps worked in the browser but not on a phone.
+   * Declaring the section unpannable keeps the compositor out of it, so the
+   * touchmove events stay cancelable for as long as we hold the lock.
+   * 'pinch-zoom' is used rather than 'none' so zooming still works.
+   */
+  const setSectionLocked = useCallback((locked) => {
+    isServicesActiveRef.current = locked;
+    const container = containerRef.current;
+    if (!container) return;
+    container.style.touchAction = locked ? 'pinch-zoom' : '';
+    container.style.overscrollBehavior = locked ? 'contain' : '';
   }, []);
 
   // Sync activeStepRef with activeStep state
@@ -511,7 +532,6 @@ export default function ServicesCatalogue({ onSelectService }) {
     cardElementsRef.current.forEach((el) => {
       if (el) gsap.set(el, { autoAlpha: 0, y: 36, scale: 0.90, pointerEvents: 'none' });
     });
-    if (overlayRef.current) gsap.set(overlayRef.current, { opacity: 1 });
 
     transitionToStep(0, true);
   }, [settleOnStep, seekVideo, transitionToStep]);
@@ -521,7 +541,7 @@ export default function ServicesCatalogue({ onSelectService }) {
     if (isTransitioningRef.current || isExitingRef.current) return;
     isTransitioningRef.current = true;
     isExitingRef.current = true;
-    isServicesActiveRef.current = false;
+    setSectionLocked(false);
 
     const nextSection = document.getElementById('experiences');
     if (nextSection) {
@@ -534,14 +554,14 @@ export default function ServicesCatalogue({ onSelectService }) {
       isTransitioningRef.current = false;
       isExitingRef.current = false;
     }, 950);
-  }, []);
+  }, [setSectionLocked]);
 
   // Exit Release Upward: Unpin & smoothly return to previous section (#transformation)
   const exitToPrevSection = useCallback(() => {
     if (isTransitioningRef.current || isExitingRef.current) return;
     isTransitioningRef.current = true;
     isExitingRef.current = true;
-    isServicesActiveRef.current = false;
+    setSectionLocked(false);
 
     const prevSection = document.getElementById('transformation');
     if (prevSection) {
@@ -555,7 +575,7 @@ export default function ServicesCatalogue({ onSelectService }) {
       isExitingRef.current = false;
       hasEnteredRef.current = false;
     }, 950);
-  }, []);
+  }, [setSectionLocked]);
 
   // Central Gesture Dispatcher (Handles Wheel, Swipe, Keyboard, Stepper)
   const handleGesture = useCallback((direction) => {
@@ -617,7 +637,7 @@ export default function ServicesCatalogue({ onSelectService }) {
   // Listen for unlock events from external navigation (navbar / booking modal)
   useEffect(() => {
     const handleUnlock = () => {
-      isServicesActiveRef.current = false;
+      setSectionLocked(false);
       isExitingRef.current = true;
       setTimeout(() => {
         isExitingRef.current = false;
@@ -628,7 +648,7 @@ export default function ServicesCatalogue({ onSelectService }) {
         if (!container) return;
         const rect = container.getBoundingClientRect();
         if (rect.top <= 60 && rect.top > -rect.height * 0.5) {
-          isServicesActiveRef.current = true;
+          setSectionLocked(true);
           window.scrollTo({ top: container.offsetTop, behavior: 'instant' });
         }
       }, 1000);
@@ -640,7 +660,7 @@ export default function ServicesCatalogue({ onSelectService }) {
       window.removeEventListener('unlock-services-scroll', handleUnlock);
       window.removeEventListener('reset-hero-transformation', handleUnlock);
     };
-  }, []);
+  }, [setSectionLocked]);
 
   // ScrollTrigger: Detect when Services section enters viewport & activate state machine
   useEffect(() => {
@@ -651,7 +671,7 @@ export default function ServicesCatalogue({ onSelectService }) {
 
     const lockToServices = () => {
       if (isExitingRef.current) return;
-      isServicesActiveRef.current = true;
+      setSectionLocked(true);
       window.scrollTo({ top: container.offsetTop, behavior: 'instant' });
     };
 
@@ -659,31 +679,32 @@ export default function ServicesCatalogue({ onSelectService }) {
       trigger: container,
       start: "top top+=60",
       end: "bottom top",
-      // Arriving from above (first visit, or returning after leaving upward):
-      // replay the opening scrub into Service 01.
+      // Every arrival rewinds to Service 01. The opening scrub plays only on the
+      // very first visit of the page load: on a return visit the reel is parked
+      // on a later scene, so animating would seek backwards to 0 and then scrub
+      // forward again — back-to-back decodes that stutter. Returns snap instead.
       onEnter: () => {
         lockToServices();
         hasEnteredRef.current = true;
-        resetToStart(true);
+        const playIntro = !hasPlayedIntroRef.current;
+        hasPlayedIntroRef.current = true;
+        resetToStart(playIntro);
       },
-      // Arriving from below: rewind to Service 01 too, but snap to it.
-      // (This previously called transitionToStep(total - 1), which flashed the
-      // dimmer off, scrubbed the whole reel and dumped the viewer on the LAST
-      // service — while they were scrolling up.)
       onEnterBack: () => {
         lockToServices();
         hasEnteredRef.current = true;
+        hasPlayedIntroRef.current = true;
         resetToStart(false);
       },
       // Releasing the lock on the way out keeps the scroll guard from yanking the
       // viewport back when the user leaves by scrollbar, keyboard or anchor link.
       // hasEntered is cleared so the next arrival is treated as a fresh visit.
       onLeave: () => {
-        isServicesActiveRef.current = false;
+        setSectionLocked(false);
         hasEnteredRef.current = false;
       },
       onLeaveBack: () => {
-        isServicesActiveRef.current = false;
+        setSectionLocked(false);
         hasEnteredRef.current = false;
       }
     });
@@ -694,6 +715,7 @@ export default function ServicesCatalogue({ onSelectService }) {
       lockToServices();
       if (!hasEnteredRef.current) {
         hasEnteredRef.current = true;
+        hasPlayedIntroRef.current = true;
         resetToStart(true);
       }
     }
@@ -705,7 +727,7 @@ export default function ServicesCatalogue({ onSelectService }) {
         entrySettleTimerRef.current = null;
       }
     };
-  }, [total, resetToStart]);
+  }, [total, resetToStart, setSectionLocked]);
 
   // Native Gesture Interceptor: Wheel, Mobile Touch-Swipe & Keyboard Navigation
   useEffect(() => {
@@ -729,24 +751,42 @@ export default function ServicesCatalogue({ onSelectService }) {
       }
     };
 
-    // Mobile vertical touch-swipe thresholds (delta > 35px)
+    // Mobile vertical touch-swipe (step on a > 35px flick).
+    //
+    // While the lock is held the section declares touch-action: pinch-zoom, so
+    // the browser never pans it and these events stay cancelable. That also
+    // means the rates accordion cannot scroll natively any more (touch-action is
+    // resolved up the whole hit-test chain), so its scrolling is driven here.
     let touchStartY = 0;
+    let touchPrevY = 0;
     let isTouchActive = false;
+    let scrollerEl = null;
 
     const onTouchStart = (e) => {
       if (!isServicesActiveRef.current || isExitingRef.current) return;
       touchStartY = e.touches[0].clientY;
+      touchPrevY = touchStartY;
       isTouchActive = true;
+      scrollerEl = e.target && e.target.closest
+        ? e.target.closest('.overflow-y-auto')
+        : null;
     };
 
     const onTouchMove = (e) => {
       if (!isServicesActiveRef.current || !isTouchActive || isExitingRef.current) return;
-      if (e.target && e.target.closest && e.target.closest('.overflow-y-auto')) {
+
+      const currentY = e.touches[0].clientY;
+
+      // Finger started inside the open rates list: pan that list instead of stepping.
+      if (scrollerEl) {
+        scrollerEl.scrollTop += touchPrevY - currentY;
+        touchPrevY = currentY;
+        if (e.cancelable) e.preventDefault();
         return;
       }
-      const currentY = e.touches[0].clientY;
-      const deltaY = currentY - touchStartY;
-      if (Math.abs(deltaY) > 5 && e.cancelable) {
+
+      touchPrevY = currentY;
+      if (Math.abs(currentY - touchStartY) > 5 && e.cancelable) {
         e.preventDefault();
       }
     };
@@ -754,6 +794,13 @@ export default function ServicesCatalogue({ onSelectService }) {
     const onTouchEnd = (e) => {
       if (!isServicesActiveRef.current || !isTouchActive || isExitingRef.current) return;
       isTouchActive = false;
+
+      // A swipe that was panning the rates list must not also change service.
+      if (scrollerEl) {
+        scrollerEl = null;
+        return;
+      }
+
       const endY = e.changedTouches[0].clientY;
       const deltaY = endY - touchStartY;
 
@@ -779,7 +826,7 @@ export default function ServicesCatalogue({ onSelectService }) {
     };
 
     window.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: false });
     window.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('keydown', onKeyDown);
@@ -794,7 +841,7 @@ export default function ServicesCatalogue({ onSelectService }) {
   }, [handleGesture]);
 
   const handleScrollToPricing = () => {
-    isServicesActiveRef.current = false;
+    setSectionLocked(false);
     isExitingRef.current = true;
     const el = document.getElementById('pricing');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
@@ -835,7 +882,7 @@ export default function ServicesCatalogue({ onSelectService }) {
           <div 
             ref={overlayRef}
             className="absolute inset-0 pointer-events-none z-10 transition-none"
-            style={{ opacity: 0 }}
+            style={{ opacity: 1 }}
           >
             <div className="absolute inset-0 bg-espresso-950/70 backdrop-blur-[2px]" />
             <div className="absolute inset-0 bg-gradient-to-t from-espresso-950/90 via-espresso-950/40 to-espresso-950/70" />
