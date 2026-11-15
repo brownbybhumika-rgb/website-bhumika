@@ -599,38 +599,57 @@ export default function ServicesCatalogue({ onSelectService }) {
 
   // Window scroll guard: prevent half-and-half drift while inside the state machine.
   //
-  // Correcting on *every* scroll event re-entered itself (each programmatic
-  // scrollTo fires another scroll event) and fought the browser's own snap
-  // animation frame-by-frame, so the page visibly oscillated between two
-  // positions. One correction per animation frame, with the correction's own
-  // echo ignored, holds the viewport without the fight.
+  // This must never correct *during* an ongoing scroll. Changing touch-action
+  // cannot stop a composited scroll that the browser has already started, so a
+  // finger that crosses into the section keeps feeding deltas while the guard
+  // yanks the page back — measured on a touch device as the viewport bouncing
+  // 844 <-> 878 every ~25ms, which is exactly the judder seen on a real phone.
+  // Instead: wait for the scroll to go quiet (and for the finger to lift), then
+  // settle the viewport once.
   useEffect(() => {
-    let rafId = null;
-    let isCorrecting = false;
+    let idleTimer = null;
+    let isPointerDown = false;
+
+    const settle = () => {
+      idleTimer = null;
+      const container = containerRef.current;
+      if (!container || !isServicesActiveRef.current || isExitingRef.current) return;
+      if (isPointerDown) return; // still mid-gesture; the lift will reschedule
+
+      const targetY = container.offsetTop;
+      const drift = Math.abs(window.scrollY - targetY);
+      if (drift <= 2) return;
+
+      // A fast fling can carry the viewport several hundred px past the lock
+      // before it stops; yanking that back instantly reads as a jolt. Glide the
+      // big corrections, snap the small ones (which are invisible anyway).
+      window.scrollTo({ top: targetY, behavior: drift > 80 ? 'smooth' : 'instant' });
+    };
+
+    const schedule = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(settle, 120);
+    };
 
     const onScroll = () => {
       if (!isServicesActiveRef.current || isExitingRef.current) return;
-      if (isCorrecting || rafId !== null) return;
-
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        const container = containerRef.current;
-        if (!container || !isServicesActiveRef.current || isExitingRef.current) return;
-
-        const targetY = container.offsetTop;
-        if (Math.abs(window.scrollY - targetY) > 2) {
-          isCorrecting = true;
-          window.scrollTo({ top: targetY, behavior: 'instant' });
-          // Release on the next frame so the echo scroll event is ignored.
-          requestAnimationFrame(() => { isCorrecting = false; });
-        }
-      });
+      schedule();
     };
 
+    const onPointerDown = () => { isPointerDown = true; };
+    const onPointerUp = () => { isPointerDown = false; schedule(); };
+
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('touchstart', onPointerDown, { passive: true });
+    window.addEventListener('touchend', onPointerUp, { passive: true });
+    window.addEventListener('touchcancel', onPointerUp, { passive: true });
+
     return () => {
       window.removeEventListener('scroll', onScroll);
-      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener('touchstart', onPointerDown);
+      window.removeEventListener('touchend', onPointerUp);
+      window.removeEventListener('touchcancel', onPointerUp);
+      if (idleTimer) clearTimeout(idleTimer);
     };
   }, []);
 
