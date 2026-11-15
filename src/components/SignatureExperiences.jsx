@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { STUDIO_CONFIG } from '../config/studioConfig';
-import { Sparkles, ArrowRight, Play } from 'lucide-react';
+import { Sparkles, ArrowRight } from 'lucide-react';
 
 function ExperienceCard({ exp, idx, onBookExperience }) {
   const [isHovered, setIsHovered] = useState(false);
@@ -82,22 +82,6 @@ function ExperienceCard({ exp, idx, onBookExperience }) {
             {exp.badge}
           </span>
         </div>
-
-        {/* Top-Right Motion Pill (when video is available) */}
-        {exp.video && (
-          <div className="absolute top-4 right-4 z-10 pointer-events-none transition-all duration-300">
-            <span className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono tracking-wider uppercase border transition-all duration-300 ${
-              isHovered 
-                ? 'bg-champagne-500/25 border-champagne-400 text-champagne-100 backdrop-blur-md shadow-lg shadow-champagne-500/10' 
-                : 'bg-espresso-950/60 border-champagne-500/30 text-champagne-300/80 backdrop-blur-sm'
-            }`}>
-              <span className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                isHovered ? 'bg-emerald-400 animate-pulse' : 'bg-champagne-400'
-              }`} />
-              <span>{isHovered ? 'Live Motion' : 'Hover to Play'}</span>
-            </span>
-          </div>
-        )}
 
         {/* Price Guide Tag */}
         <div className="absolute bottom-4 right-4 z-10 pointer-events-none">
