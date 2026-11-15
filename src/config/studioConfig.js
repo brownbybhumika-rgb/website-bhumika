@@ -673,7 +673,8 @@ export const STUDIO_CONFIG = {
         "Bespoke Saree & Dupatta Draping"
       ],
       priceGuide: "By Consultation Only",
-      image: "/images/stage-bridal.jpg"
+      image: "/images/experiences/bridal-edit-poster.jpg",
+      video: "/videos/experiences/bridal-edit.mp4"
     },
     {
       id: "male-executive-exp",
