@@ -54,24 +54,24 @@ export default function LuxuryNavbar({ onBookClick }) {
         <a 
           href="#transformation"
           onClick={(e) => handleNavClick(e, '#transformation')}
-          className="flex flex-col group focus:outline-none"
+          className="flex flex-col group focus:outline-none flex-shrink-0 mr-6"
         >
           <span className="font-serif text-xl sm:text-2xl font-light tracking-[0.25em] uppercase text-champagne-100 group-hover:text-champagne-300 transition-colors">
             BROWN
           </span>
-          <span className="text-[9px] font-mono tracking-[0.35em] uppercase text-champagne-500 -mt-1">
+          <span className="text-[9px] font-mono tracking-[0.35em] uppercase text-champagne-500 -mt-1 whitespace-nowrap">
             BY BHŪMIKA • UNISEX SALON PUNE
           </span>
         </a>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden lg:flex items-center space-x-7 text-xs font-mono tracking-[0.18em] uppercase text-champagne-300/80">
+        <nav className="hidden xl:flex items-center gap-x-5 2xl:gap-x-7 text-xs font-mono tracking-[0.18em] uppercase text-champagne-300/80">
           {navLinks.map((link) => (
             <a
               key={link.label}
               href={link.href}
               onClick={(e) => handleNavClick(e, link.href)}
-              className="hover:text-champagne-100 transition-colors py-1 relative after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 after:h-[1px] after:bg-champagne-500 hover:after:w-full after:transition-all"
+              className="whitespace-nowrap hover:text-champagne-100 transition-colors py-1 relative after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-0 after:h-[1px] after:bg-champagne-500 hover:after:w-full after:transition-all"
             >
               {link.label}
             </a>
@@ -79,10 +79,10 @@ export default function LuxuryNavbar({ onBookClick }) {
         </nav>
 
         {/* Desktop Action Buttons */}
-        <div className="hidden sm:flex items-center space-x-3">
+        <div className="hidden sm:flex items-center space-x-3 flex-shrink-0 ml-6">
           <a
             href="/dashboard"
-            className="px-3 py-1.5 rounded-full text-[10px] font-mono uppercase tracking-widest glass-panel text-champagne-300 hover:text-champagne-100 hover:border-champagne-500/50 transition-all flex items-center space-x-1"
+            className="hidden 2xl:flex px-3 py-1.5 rounded-full text-[10px] font-mono uppercase tracking-widest whitespace-nowrap glass-panel text-champagne-300 hover:text-champagne-100 hover:border-champagne-500/50 transition-all items-center space-x-1"
             title="Staff & Management Portal"
           >
             <Sparkles className="w-3 h-3 text-champagne-400" />
@@ -102,7 +102,7 @@ export default function LuxuryNavbar({ onBookClick }) {
 
           <button
             onClick={() => onBookClick()}
-            className="px-4 py-2 rounded-full text-xs font-mono uppercase tracking-widest bg-champagne-500 text-espresso-950 font-semibold hover:bg-champagne-400 shadow-md shadow-champagne-500/20 transition-all flex items-center space-x-1.5"
+            className="px-4 py-2 rounded-full text-xs font-mono uppercase tracking-widest whitespace-nowrap bg-champagne-500 text-espresso-950 font-semibold hover:bg-champagne-400 shadow-md shadow-champagne-500/20 transition-all flex items-center space-x-1.5"
           >
             <Calendar className="w-3.5 h-3.5" />
             <span>Book Appointment</span>
@@ -110,7 +110,7 @@ export default function LuxuryNavbar({ onBookClick }) {
         </div>
 
         {/* Mobile Menu Toggle Button */}
-        <div className="flex items-center space-x-2 lg:hidden">
+        <div className="flex items-center space-x-2 xl:hidden">
           <button
             onClick={() => onBookClick()}
             className="sm:hidden px-3 py-1.5 rounded-full text-[11px] font-mono uppercase tracking-wider bg-champagne-500 text-espresso-950 font-semibold"
@@ -130,7 +130,7 @@ export default function LuxuryNavbar({ onBookClick }) {
 
       {/* Mobile Slide-down Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-espresso-950/95 backdrop-blur-xl border-b border-champagne-500/20 px-6 py-6 transition-all duration-300">
+        <div className="xl:hidden bg-espresso-950/95 backdrop-blur-xl border-b border-champagne-500/20 px-6 py-6 transition-all duration-300">
           <div className="flex flex-col space-y-4 text-sm font-mono tracking-widest uppercase text-champagne-200">
             {navLinks.map((link) => (
               <a
