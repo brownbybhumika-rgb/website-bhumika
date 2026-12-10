@@ -1,10 +1,10 @@
 import React from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { ShieldAlert, Sparkles, ArrowRight } from 'lucide-react';
+import { ShieldAlert, ArrowLeft } from 'lucide-react';
 
 export default function ProtectedRoute({ children, adminOnly = false }) {
-  const { isAuthenticated, isAdmin, loading, switchRole } = useAuth();
+  const { isAuthenticated, isAdmin, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -29,16 +29,15 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
           </div>
           <h2 className="font-serif text-2xl text-warmIvory mb-2">Restricted Studio Area</h2>
           <p className="text-champagne-300/70 text-sm mb-6 leading-relaxed">
-            This module (Financial Analytics, Inventory Reorder, and WhatsApp Broadcast Campaigns) requires <strong className="text-amber-400">Admin Permissions</strong>. You are currently viewing as Staff.
+            This module requires <strong className="text-amber-400">Admin Permissions</strong>. Please sign in with an administrator account to access this section.
           </p>
-          <button
-            onClick={() => switchRole('admin')}
+          <Link
+            to="/dashboard"
             className="w-full inline-flex items-center justify-center space-x-2 px-5 py-3 rounded-xl bg-gradient-to-r from-champagne-500 to-amber-600 text-espresso-950 font-medium font-mono text-xs uppercase tracking-widest hover:brightness-110 shadow-lg shadow-champagne-500/20 transition-all"
           >
-            <Sparkles className="w-4 h-4" />
-            <span>Switch to Admin Mode for Demo</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Overview</span>
+          </Link>
         </div>
       </div>
     );

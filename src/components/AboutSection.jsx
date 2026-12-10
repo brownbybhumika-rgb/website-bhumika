@@ -41,8 +41,8 @@ export default function AboutSection({ onBookClick }) {
               {/* Primary Artist & Studio Visual */}
               <div className="relative aspect-[4/5] rounded-2xl overflow-hidden glass-panel-gold border border-champagne-500/30 shadow-2xl group">
                 <img 
-                  src="/images/transformation-after.jpg" 
-                  alt="Brown by Bhumika Studio Work" 
+                  src="/images/founder-bhumika.jpg" 
+                  alt="Bhumika — Creative Director & Founder, Brown by Bhumika" 
                   className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 filter brightness-95"
                   loading="lazy"
                 />
@@ -51,10 +51,10 @@ export default function AboutSection({ onBookClick }) {
                 {/* Visual Label */}
                 <div className="absolute bottom-6 left-6 right-6">
                   <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-champagne-400 mb-1">
-                    ATELIER IDENTITY
+                    CREATIVE DIRECTOR & FOUNDER
                   </p>
                   <p className="font-serif text-xl text-warmIvory">
-                    Bespoke Hair & Bridal Harmony
+                    Bhumika
                   </p>
                 </div>
               </div>

@@ -22,7 +22,6 @@ import {
   ShieldCheck, 
   Clock, 
   Database,
-  ArrowRightLeft,
   Scissors,
   Landmark,
   Gift,
@@ -31,7 +30,7 @@ import {
 } from 'lucide-react';
 
 export default function DashboardLayout() {
-  const { currentUser, isAdmin, logout, switchRole } = useAuth();
+  const { currentUser, isAdmin, logout } = useAuth();
   const { todayStats, lowStockItems, staff, cashRegister, leads, clientPackages } = useSalon();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -123,7 +122,7 @@ export default function DashboardLayout() {
       badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30'
     },
     {
-      name: 'Settings & Supabase',
+      name: 'Studio Settings',
       path: '/dashboard/settings',
       icon: Settings,
       badge: null
@@ -144,7 +143,7 @@ export default function DashboardLayout() {
           </div>
           <div>
             <h1 className="font-serif text-sm tracking-wider text-warmIvory uppercase font-medium">Bhūmika Atelier</h1>
-            <p className="text-[10px] font-mono text-champagne-400/80">Dingg Salon Cloud OS</p>
+            <p className="text-[10px] font-mono text-champagne-400/80">Studio Management</p>
           </div>
         </div>
 
@@ -175,17 +174,17 @@ export default function DashboardLayout() {
                   BHŪMIKA
                 </h1>
                 <p className="text-[9px] font-mono uppercase tracking-[0.25em] text-champagne-400">
-                  Salon Cloud OS • Pune
+                  Studio Suite • Pune
                 </p>
               </div>
             </div>
 
-            {/* Supabase Status Pill */}
+            {/* Connection Status Pill */}
             <div className="mt-3 flex items-center justify-between px-3 py-1.5 rounded-xl bg-espresso-950/70 border border-champagne-500/20 text-[10px] font-mono">
               <div className="flex items-center space-x-1.5">
                 <span className={`w-2 h-2 rounded-full ${isSupabaseConfigured ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
                 <span className="text-champagne-300/80">
-                  {isSupabaseConfigured ? 'Supabase Live' : 'Hybrid Local DB'}
+                  {isSupabaseConfigured ? 'System Online' : 'Offline Mode'}
                 </span>
               </div>
               <Database className="w-3 h-3 text-champagne-400" />
@@ -254,15 +253,6 @@ export default function DashboardLayout() {
                 </div>
               </div>
             </div>
-
-            {/* Quick Role Switcher */}
-            <button
-              onClick={() => switchRole(isAdmin ? 'staff' : 'admin')}
-              title={`Switch to ${isAdmin ? 'Staff' : 'Admin'} View`}
-              className="p-1.5 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-champagne-400 hover:text-champagne-100 border border-champagne-500/20 transition-colors"
-            >
-              <ArrowRightLeft className="w-3.5 h-3.5" />
-            </button>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">

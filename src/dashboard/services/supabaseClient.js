@@ -20,6 +20,18 @@ export const supabase = isSupabaseConfigured
     })
   : null;
 
+// Non-persisting client used by Admin to register staff accounts without replacing the Admin's session
+export const adminCreateUserClient = isSupabaseConfigured
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storageKey: 'bhumika_admin_staff_register_tmp'
+      }
+    })
+  : null;
+
 /**
  * Storage Helper for Seamless Offline/Demo Persistence
  * Keeps local state in sync when Supabase is not yet connected

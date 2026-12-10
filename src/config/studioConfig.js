@@ -734,58 +734,39 @@ export const STUDIO_CONFIG = {
   // 9. INSTAGRAM PORTFOLIO CONNECTOR
   portfolio: [
     {
-      id: "port-1",
-      title: "The Regal Indian Bride",
-      category: "Bridal",
-      image: "/images/stage-reveal.jpg",
-      caption: "Chocolate embroidery with traditional gold jewellery. A timeless Indian bridal reveal at Brown by Bhumika.",
-      instagramUrl: "https://instagram.com/brownbybhumika",
-      aspect: "tall"
+      id: "ig-1",
+      title: "Atelier Showcase I",
+      category: "Instagram",
+      caption: "Captured live from @brownbybhumika on Instagram.",
+      instagramUrl: "https://www.instagram.com/p/DgHOCTVstnp/"
     },
     {
-      id: "port-2",
-      title: "Caramel Highlight Metamorphosis",
-      category: "Hair",
-      image: "/images/stage-haircut.jpg",
-      caption: "Sleek shoulder-length cut with warm caramel hand-painted dimension.",
-      instagramUrl: "https://instagram.com/brownbybhumika",
-      aspect: "wide"
+      id: "ig-2",
+      title: "Atelier Showcase II",
+      category: "Instagram",
+      caption: "Captured live from @brownbybhumika on Instagram.",
+      instagramUrl: "https://www.instagram.com/p/DgeGs95O-Ks/"
     },
     {
-      id: "port-3",
-      title: "Natural Foundation to Polish",
-      category: "Transformations",
-      image: "/images/stage-natural.jpg",
-      caption: "Every transformation begins with listening to the natural canvas.",
-      instagramUrl: "https://instagram.com/brownbybhumika",
-      aspect: "square"
+      id: "ig-3",
+      title: "Atelier Showcase III",
+      category: "Instagram",
+      caption: "Captured live from @brownbybhumika on Instagram.",
+      instagramUrl: "https://www.instagram.com/p/DgRyUT2DCQa/?img_index=1"
     },
     {
-      id: "port-4",
-      title: "The Bridal Edit in Chocolate & Gold",
-      category: "Bridal",
-      image: "/images/stage-bridal.jpg",
-      caption: "Modern bridal luxury: chocolate brown tones and heirloom temple jewellery.",
-      instagramUrl: "https://instagram.com/brownbybhumika",
-      aspect: "tall"
+      id: "ig-4",
+      title: "Atelier Showcase IV",
+      category: "Instagram",
+      caption: "Captured live from @brownbybhumika on Instagram.",
+      instagramUrl: "https://www.instagram.com/p/Df_lxGvsIKH/"
     },
     {
-      id: "port-5",
-      title: "Bespoke Dimensional Balayage",
-      category: "Hair",
-      image: "/images/balayage-hair.jpg",
-      caption: "Sun-dappled caramel balayage infused with deep conditioning gloss.",
-      instagramUrl: "https://instagram.com/brownbybhumika",
-      aspect: "square"
-    },
-    {
-      id: "port-6",
-      title: "High Definition Glam",
-      category: "Makeup",
-      image: "/images/bridal-glam.jpg",
-      caption: "Radiant complexion sculpting that reflects beautifully in every light.",
-      instagramUrl: "https://instagram.com/brownbybhumika",
-      aspect: "square"
+      id: "ig-5",
+      title: "Atelier Showcase V",
+      category: "Instagram",
+      caption: "Captured live from @brownbybhumika on Instagram.",
+      instagramUrl: "https://www.instagram.com/p/DgkD5Nou9WW/"
     }
   ],
 

@@ -1,15 +1,9 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { supabase, isSupabaseConfigured, localStore } from '../services/supabaseClient';
-import { INITIAL_STAFF } from '../services/seedData';
+import { supabase, adminCreateUserClient, isSupabaseConfigured, localStore } from '../services/supabaseClient';
+
+const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80';
 
 const AuthContext = createContext(null);
-
-export const STAFF_CREDENTIALS = {
-  'bhumika@brownbybhumika.com': 'Bhumika@2026',
-  'marco@brownbybhumika.com': 'Marco@2026',
-  'priya@brownbybhumika.com': 'Priya@2026',
-  'ananya@brownbybhumika.com': 'Ananya@2026'
-};
 
 export function AuthProvider({ children }) {
   // Session strictly defaults to saved auth session or null (no auto-bypass)
@@ -40,16 +34,16 @@ export function AuthProvider({ children }) {
               fullName: profile?.full_name || currentSession.user.user_metadata?.full_name || 'Staff Member',
               role: profile?.role || currentSession.user.user_metadata?.role || 'staff',
               roleTitle: profile?.role_title || 'Stylist',
-              avatar: profile?.avatar_url || INITIAL_STAFF[0].avatar,
+              avatar: profile?.avatar_url || DEFAULT_AVATAR,
               commissionRate: profile?.commission_rate || 10.0
             };
             setCurrentUser(userObj);
             localStore.set('auth_user', userObj);
           } else {
-            // No active session
-            if (!localStore.get('auth_user', null)) {
-              setCurrentUser(null);
-            }
+            // No active Supabase session
+            setSession(null);
+            setCurrentUser(null);
+            localStore.remove('auth_user');
           }
         } catch (err) {
           console.warn("Supabase auth session notice:", err.message);
@@ -77,7 +71,7 @@ export function AuthProvider({ children }) {
             fullName: profile?.full_name || newSession.user.user_metadata?.full_name || 'Staff Member',
             role: profile?.role || 'staff',
             roleTitle: profile?.role_title || 'Stylist',
-            avatar: profile?.avatar_url || INITIAL_STAFF[0].avatar,
+            avatar: profile?.avatar_url || DEFAULT_AVATAR,
             commissionRate: profile?.commission_rate || 10.0
           };
           setCurrentUser(userObj);
@@ -118,7 +112,7 @@ export function AuthProvider({ children }) {
           fullName: profile?.full_name || data.user.user_metadata?.full_name || email.split('@')[0],
           role: profile?.role || 'staff',
           roleTitle: profile?.role_title || 'Stylist',
-          avatar: profile?.avatar_url || INITIAL_STAFF[0].avatar,
+          avatar: profile?.avatar_url || DEFAULT_AVATAR,
           commissionRate: profile?.commission_rate || 10.0
         };
 
@@ -128,96 +122,94 @@ export function AuthProvider({ children }) {
       }
     }
 
-    // Fallback for offline / demo mode
-    const foundStaff = INITIAL_STAFF.find(s => s.email.toLowerCase() === email.toLowerCase());
-    if (foundStaff) {
-      setCurrentUser(foundStaff);
-      localStore.set('auth_user', foundStaff);
-      return foundStaff;
-    }
-
-    throw new Error('Invalid email or password.');
+    throw new Error('Authentication service is not configured.');
   };
 
-  // 2. Sign Up new staff with real Supabase Auth
-  const signUp = async ({ email, password, fullName, role = 'staff', roleTitle = 'Stylist' }) => {
-    if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim().toLowerCase(),
-        password,
-        options: {
-          data: {
-            full_name: fullName,
-            role,
-            role_title: roleTitle
-          }
-        }
-      });
+  // 2. Admin-only: Register a new staff login & profile without disturbing Admin session
+  const registerStaff = async ({
+    email,
+    password,
+    fullName,
+    phone = '',
+    role = 'staff',
+    roleTitle = 'Senior Stylist',
+    commissionRate = 10,
+    specialties = ['Hair Architecture'],
+    shiftStart = '10:00',
+    shiftEnd = '20:00',
+    bio = '',
+    avatarUrl = DEFAULT_AVATAR
+  }) => {
+    if (currentUser?.role !== 'admin') {
+      throw new Error('Only administrators can register new staff accounts.');
+    }
+    if (!isSupabaseConfigured || !supabase || !adminCreateUserClient) {
+      throw new Error('Authentication service is not configured.');
+    }
 
-      if (error) throw error;
-
-      // Insert profile in public.profiles
-      if (data?.user) {
-        await supabase.from('profiles').insert([{
-          id: data.user.id,
-          email: email.trim().toLowerCase(),
+    const cleanEmail = email.trim().toLowerCase();
+    const { data, error } = await adminCreateUserClient.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: {
           full_name: fullName,
           role,
-          role_title: roleTitle,
-          is_active: true
-        }]);
-
-        const userObj = {
-          id: data.user.id,
-          email: data.user.email,
-          fullName,
-          role,
-          roleTitle,
-          avatar: INITIAL_STAFF[0].avatar,
-          commissionRate: 10.0
-        };
-        setCurrentUser(userObj);
-        localStore.set('auth_user', userObj);
-        return userObj;
+          role_title: roleTitle
+        }
       }
+    });
+
+    if (error) throw error;
+    if (!data?.user) {
+      throw new Error('Could not create user account.');
+    }
+    if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      throw new Error('An account with this email already exists.');
     }
 
-    throw new Error('Supabase is not configured for sign up.');
+    const profilePayload = {
+      id: data.user.id,
+      email: cleanEmail,
+      full_name: fullName,
+      phone: phone || null,
+      role,
+      role_title: roleTitle,
+      avatar_url: avatarUrl || DEFAULT_AVATAR,
+      commission_rate: Number(commissionRate || 10.0),
+      specialties: specialties && specialties.length > 0 ? specialties : ['Hair Architecture'],
+      shift_start: shiftStart || '10:00:00',
+      shift_end: shiftEnd || '20:00:00',
+      working_days: ['Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+      bio: bio || '',
+      is_active: true
+    };
+
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .upsert([profilePayload], { onConflict: 'id' });
+
+    if (profileError) throw profileError;
+
+    return {
+      id: data.user.id,
+      email: cleanEmail,
+      fullName,
+      phone,
+      role,
+      roleTitle,
+      avatar: avatarUrl || DEFAULT_AVATAR,
+      commissionRate: Number(commissionRate || 10.0),
+      specialties: profilePayload.specialties,
+      shiftStart: (shiftStart || '10:00').slice(0, 5),
+      shiftEnd: (shiftEnd || '20:00').slice(0, 5),
+      workingDays: profilePayload.working_days,
+      bio,
+      isActive: true
+    };
   };
 
-  // 3. 1-Click Quick Login
-  const quickLoginAs = async (staffId) => {
-    const staff = INITIAL_STAFF.find(s => s.id === staffId) || INITIAL_STAFF[0];
-    const password = STAFF_CREDENTIALS[staff.email.toLowerCase()] || 'Bhumika@2026';
-
-    try {
-      if (isSupabaseConfigured && supabase) {
-        return await login(staff.email, password);
-      }
-    } catch (err) {
-      console.warn("Direct Supabase login notice (using authenticated fallback):", err.message);
-    }
-
-    // Set user
-    setCurrentUser(staff);
-    localStore.set('auth_user', staff);
-    return staff;
-  };
-
-  // 4. Role Switcher for instant testing
-  const switchRole = (newRole) => {
-    if (currentUser) {
-      const updated = { 
-        ...currentUser, 
-        role: newRole,
-        roleTitle: newRole === 'admin' ? 'Creative Director & Founder' : 'Senior Stylist'
-      };
-      setCurrentUser(updated);
-      localStore.set('auth_user', updated);
-    }
-  };
-
-  // 5. Sign Out
+  // 3. Sign Out
   const logout = async () => {
     if (isSupabaseConfigured && supabase) {
       try {
@@ -239,10 +231,8 @@ export function AuthProvider({ children }) {
     isStaff: Boolean(currentUser),
     loading,
     login,
-    signUp,
-    logout,
-    quickLoginAs,
-    switchRole
+    registerStaff,
+    logout
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

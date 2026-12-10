@@ -9,29 +9,43 @@ import { cashRegisterService } from '../services/cashRegisterService';
 import { packageService } from '../services/packageService';
 import { leadService } from '../services/leadService';
 import { recipeService } from '../services/recipeService';
-import { 
-  INITIAL_STAFF, 
-  INITIAL_SERVICES, 
-  INITIAL_CLIENTS, 
-  INITIAL_APPOINTMENTS, 
-  INITIAL_INVOICES, 
-  INITIAL_INVENTORY, 
-  INITIAL_INVENTORY_LOGS, 
-  INITIAL_CAMPAIGNS 
-} from '../services/seedData';
 
 const SalonContext = createContext(null);
 
+function clearLegacyDummyCache() {
+  if (localStore.get('clean_db_v1', false)) return;
+  [
+    'staff',
+    'services',
+    'clients',
+    'appointments',
+    'invoices',
+    'inventory',
+    'inventory_logs',
+    'campaigns',
+    'whatsapp_logs',
+    'cash_register',
+    'petty_cash_txs',
+    'packages',
+    'client_packages',
+    'leads',
+    'recipes'
+  ].forEach((k) => localStore.remove(k));
+  localStore.set('clean_db_v1', true);
+}
+
 export function SalonProvider({ children }) {
-  // Core Operational States
-  const [staff, setStaff] = useState(() => localStore.get('staff', INITIAL_STAFF));
-  const [services, setServices] = useState(() => localStore.get('services', INITIAL_SERVICES));
-  const [clients, setClients] = useState(() => localStore.get('clients', INITIAL_CLIENTS));
-  const [appointments, setAppointments] = useState(() => localStore.get('appointments', INITIAL_APPOINTMENTS));
-  const [invoices, setInvoices] = useState(() => localStore.get('invoices', INITIAL_INVOICES));
-  const [inventory, setInventory] = useState(() => localStore.get('inventory', INITIAL_INVENTORY));
-  const [inventoryLogs, setInventoryLogs] = useState(() => localStore.get('inventory_logs', INITIAL_INVENTORY_LOGS));
-  const [campaigns, setCampaigns] = useState(() => localStore.get('campaigns', INITIAL_CAMPAIGNS));
+  clearLegacyDummyCache();
+
+  // Core Operational States (live from Supabase, no dummy seed defaults)
+  const [staff, setStaff] = useState(() => localStore.get('staff', []));
+  const [services, setServices] = useState(() => localStore.get('services', []));
+  const [clients, setClients] = useState(() => localStore.get('clients', []));
+  const [appointments, setAppointments] = useState(() => localStore.get('appointments', []));
+  const [invoices, setInvoices] = useState(() => localStore.get('invoices', []));
+  const [inventory, setInventory] = useState(() => localStore.get('inventory', []));
+  const [inventoryLogs, setInventoryLogs] = useState(() => localStore.get('inventory_logs', []));
+  const [campaigns, setCampaigns] = useState(() => localStore.get('campaigns', []));
   const [whatsAppLogs, setWhatsAppLogs] = useState(() => localStore.get('whatsapp_logs', []));
 
   // Enterprise Dingg Modules States
@@ -77,6 +91,8 @@ export function SalonProvider({ children }) {
         { data: stockData },
         { data: logData },
         { data: profileData },
+        { data: campData },
+        { data: waData },
         regResult,
         pkgResult,
         cliPkgResult,
@@ -90,6 +106,8 @@ export function SalonProvider({ children }) {
         supabase.from('inventory_items').select('*').order('name', { ascending: true }),
         supabase.from('inventory_logs').select('*').order('created_at', { ascending: false }),
         supabase.from('profiles').select('*').order('role', { ascending: true }).order('full_name', { ascending: true }),
+        supabase.from('marketing_campaigns').select('*').order('created_at', { ascending: false }),
+        supabase.from('whatsapp_logs').select('*').order('created_at', { ascending: false }),
         cashRegisterService.getTodayRegister(),
         packageService.getCatalog(),
         packageService.getAllClientPackages(),
@@ -97,7 +115,7 @@ export function SalonProvider({ children }) {
         recipeService.getAll()
       ]);
 
-      if (profileData && profileData.length > 0) {
+      if (profileData) {
         setStaff(profileData.map(p => ({
           id: p.id,
           email: p.email,
@@ -116,8 +134,8 @@ export function SalonProvider({ children }) {
         })));
       }
 
-      if (srvData && srvData.length > 0) setServices(srvData);
-      if (cliData && cliData.length > 0) {
+      if (srvData) setServices(srvData);
+      if (cliData) {
         setClients(cliData.map(c => ({
           id: c.id,
           fullName: c.full_name,
@@ -129,11 +147,11 @@ export function SalonProvider({ children }) {
           totalSpend: c.total_spend,
           lastVisitAt: c.last_visit_at,
           tags: c.tags || [],
-          loyaltyPoints: c.loyalty_points || 150,
+          loyaltyPoints: c.loyalty_points || 0,
           membershipTier: c.membership_tier || 'Classic Club'
         })));
       }
-      if (aptData && aptData.length > 0) {
+      if (aptData) {
         setAppointments(aptData.map(a => ({
           id: a.id,
           appointmentNumber: a.appointment_number,
@@ -155,7 +173,7 @@ export function SalonProvider({ children }) {
           createdAt: a.created_at
         })));
       }
-      if (invData && invData.length > 0) {
+      if (invData) {
         setInvoices(invData.map(i => ({
           id: i.id,
           invoiceNumber: i.invoice_number,
@@ -177,7 +195,7 @@ export function SalonProvider({ children }) {
           items: i.items || []
         })));
       }
-      if (stockData && stockData.length > 0) {
+      if (stockData) {
         setInventory(stockData.map(s => ({
           id: s.id,
           name: s.name,
@@ -194,7 +212,7 @@ export function SalonProvider({ children }) {
           lastRestockedAt: s.last_restocked_at
         })));
       }
-      if (logData && logData.length > 0) {
+      if (logData) {
         setInventoryLogs(logData.map(l => ({
           id: l.id,
           itemId: l.item_id,
@@ -208,12 +226,32 @@ export function SalonProvider({ children }) {
           createdAt: l.created_at
         })));
       }
-
-      // Populate Dingg Modules
-      if (regResult?.data?.register) {
-        setCashRegister(regResult.data.register);
-        setPettyCashTxs(regResult.data.transactions || []);
+      if (campData) {
+        setCampaigns(campData.map(c => ({
+          id: c.id,
+          campaignName: c.campaign_name,
+          targetSegment: c.target_segment,
+          messageTemplate: c.message_template,
+          totalAudience: c.total_audience,
+          status: c.status,
+          createdAt: c.created_at
+        })));
       }
+      if (waData) {
+        setWhatsAppLogs(waData.map(w => ({
+          id: w.id,
+          clientPhone: w.client_phone,
+          clientName: w.client_name,
+          type: w.type,
+          message: w.message_body,
+          status: w.status,
+          sentAt: w.created_at
+        })));
+      }
+
+      // Populate Modules
+      setCashRegister(regResult?.data?.register || null);
+      setPettyCashTxs(regResult?.data?.transactions || []);
       if (pkgResult?.data) setPackages(pkgResult.data);
       if (cliPkgResult?.data) setClientPackages(cliPkgResult.data);
       if (leadResult?.data) setLeads(leadResult.data);
@@ -331,7 +369,7 @@ export function SalonProvider({ children }) {
       clientId: client.id,
       clientName: aptData.clientName,
       clientPhone: aptData.clientPhone,
-      staffId: aptData.staffId || staff[0].id,
+      staffId: aptData.staffId || staff[0]?.id || null,
       staffName: aptData.staffName || staff.find(s => s.id === aptData.staffId)?.fullName || 'Assigned Stylist',
       date: aptData.date || new Date().toISOString().split('T')[0],
       startTime: aptData.startTime || '12:00',

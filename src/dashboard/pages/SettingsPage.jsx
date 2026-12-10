@@ -1,31 +1,15 @@
-import React, { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import React from 'react';
 import { useSalon } from '../context/SalonContext';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import { 
   Settings as SettingsIcon, 
   Database, 
-  ShieldCheck, 
-  CheckCircle2, 
-  AlertCircle, 
-  Copy, 
-  ExternalLink, 
   Building2, 
-  Phone, 
-  Users, 
-  Sparkles 
+  Users
 } from 'lucide-react';
 
 export default function SettingsPage() {
-  const { currentUser, isAdmin } = useAuth();
   const { staff } = useSalon();
-  const [copiedSql, setCopiedSql] = useState(false);
-
-  const handleCopySqlNotice = () => {
-    navigator.clipboard.writeText('-- Run supabase_schema.sql located in project root into Supabase SQL Editor');
-    setCopiedSql(true);
-    setTimeout(() => setCopiedSql(false), 2000);
-  };
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-fadeIn max-w-5xl">
@@ -40,61 +24,30 @@ export default function SettingsPage() {
             <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-champagne-400">
               System Configuration
             </span>
-            <h2 className="font-serif text-2xl text-warmIvory">Atelier Settings & Integrations</h2>
+            <h2 className="font-serif text-2xl text-warmIvory">Atelier Settings</h2>
           </div>
         </div>
       </div>
 
-      {/* 2. SUPABASE CONNECTION STATUS */}
+      {/* 2. SYSTEM STATUS */}
       <div className="bg-espresso-900/80 rounded-3xl border border-champagne-500/20 p-6 shadow-xl space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-champagne-500/15">
           <div className="flex items-center space-x-2">
             <Database className="w-5 h-5 text-champagne-400" />
-            <h3 className="font-serif text-lg text-warmIvory">Supabase Cloud Database & Auth</h3>
+            <h3 className="font-serif text-lg text-warmIvory">Studio Data Sync</h3>
           </div>
           <span className={`text-xs font-mono uppercase px-3 py-1 rounded-full border ${
             isSupabaseConfigured 
               ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' 
               : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
           }`}>
-            {isSupabaseConfigured ? '● Supabase Connected' : '● Hybrid Local DB Active'}
+            {isSupabaseConfigured ? '● Live Sync Active' : '● Offline Mode'}
           </span>
         </div>
 
         <p className="text-xs text-champagne-300/80 leading-relaxed">
-          The dashboard is equipped with a <strong>Dual-Mode Data Engine</strong>. It connects directly to your live Supabase database when environment variables are detected, and gracefully maintains local persistence so salon operations are 100% resilient.
+          Appointments, client profiles, invoices, inventory, and staff rosters sync in real time across studio devices.
         </p>
-
-        <div className="bg-espresso-950 rounded-2xl p-4 border border-champagne-500/15 font-mono text-xs space-y-2">
-          <div className="flex items-center justify-between text-champagne-400">
-            <span>Environment Variable: VITE_SUPABASE_URL</span>
-            <span className="text-warmIvory">{import.meta.env.VITE_SUPABASE_URL ? 'Configured' : 'Not Set (Using Local Cache)'}</span>
-          </div>
-          <div className="flex items-center justify-between text-champagne-400">
-            <span>Environment Variable: VITE_SUPABASE_ANON_KEY</span>
-            <span className="text-warmIvory">{import.meta.env.VITE_SUPABASE_ANON_KEY ? '••••••••••••' : 'Not Set'}</span>
-          </div>
-          <div className="flex items-center justify-between text-champagne-400 pt-2 border-t border-champagne-500/10">
-            <span>SQL Schema Migration File</span>
-            <span className="text-emerald-400">supabase_schema.sql (Ready in root)</span>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-espresso-950/60 border border-champagne-500/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div>
-            <p className="font-medium text-warmIvory">Deploying to Live Supabase?</p>
-            <p className="text-[11px] text-champagne-400/80">
-              Run <code className="text-champagne-300 bg-espresso-900 px-1 py-0.5 rounded">supabase_schema.sql</code> in your Supabase SQL Editor.
-            </p>
-          </div>
-          <button
-            onClick={handleCopySqlNotice}
-            className="px-3 py-2 rounded-xl bg-espresso-850 hover:bg-espresso-800 text-champagne-300 border border-champagne-500/20 text-xs font-mono flex items-center space-x-1.5 self-start sm:self-auto"
-          >
-            <Copy className="w-3.5 h-3.5" />
-            <span>{copiedSql ? 'Copied Instruction!' : 'Copy SQL Instruction'}</span>
-          </button>
-        </div>
       </div>
 
       {/* 3. BUSINESS PROFILE */}

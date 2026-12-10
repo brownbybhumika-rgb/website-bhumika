@@ -18,23 +18,31 @@ import {
   Sparkles, 
   ShieldCheck, 
   X,
-  ExternalLink
+  ExternalLink,
+  Eye,
+  EyeOff,
+  UserPlus
 } from 'lucide-react';
 
 export default function StaffPage() {
-  const { staff, appointments, invoices, addStaff, updateStaff, toggleStaffDuty } = useSalon();
-  const { isAdmin } = useAuth();
+  const { staff, appointments, invoices, updateStaff, toggleStaffDuty, loadLiveSupabaseData } = useSalon();
+  const { isAdmin, registerStaff } = useAuth();
   const navigate = useNavigate();
 
   // Modals
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [registerError, setRegisterError] = useState('');
+  const [registerSuccess, setRegisterSuccess] = useState('');
+  const [registerLoading, setRegisterLoading] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
+    password: '',
     phone: '',
     role: 'staff',
     roleTitle: 'Senior Stylist',
@@ -66,38 +74,62 @@ export default function StaffPage() {
 
   const handleSaveAdd = async (e) => {
     e.preventDefault();
-    if (!formData.fullName || !formData.email) return;
+    setRegisterError('');
+    setRegisterSuccess('');
+
+    if (!formData.fullName || !formData.email || !formData.password) {
+      setRegisterError('Full name, email, and login password are required.');
+      return;
+    }
+    if (formData.password.length < 6) {
+      setRegisterError('Password must be at least 6 characters.');
+      return;
+    }
 
     const specs = formData.specialties.split(',').map(s => s.trim()).filter(Boolean);
+    setRegisterLoading(true);
 
-    await addStaff({
-      fullName: formData.fullName,
-      email: formData.email,
-      phone: formData.phone,
-      role: formData.role,
-      roleTitle: formData.roleTitle,
-      commissionRate: Number(formData.commissionRate),
-      specialties: specs.length > 0 ? specs : ['Hair Architecture'],
-      shiftStart: formData.shiftStart,
-      shiftEnd: formData.shiftEnd,
-      bio: formData.bio,
-      avatarUrl: formData.avatarUrl
-    });
+    try {
+      await registerStaff({
+        fullName: formData.fullName,
+        email: formData.email,
+        password: formData.password,
+        phone: formData.phone,
+        role: formData.role,
+        roleTitle: formData.roleTitle,
+        commissionRate: Number(formData.commissionRate),
+        specialties: specs.length > 0 ? specs : ['Hair Architecture'],
+        shiftStart: formData.shiftStart,
+        shiftEnd: formData.shiftEnd,
+        bio: formData.bio,
+        avatarUrl: formData.avatarUrl
+      });
 
-    setAddModalOpen(false);
-    setFormData({
-      fullName: '',
-      email: '',
-      phone: '',
-      role: 'staff',
-      roleTitle: 'Senior Stylist',
-      commissionRate: 10,
-      specialties: 'Hair Architecture, Styling',
-      shiftStart: '10:00',
-      shiftEnd: '20:00',
-      bio: '',
-      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80'
-    });
+      await loadLiveSupabaseData();
+      setRegisterSuccess(`${formData.fullName} registered! They can now sign in with their email & password.`);
+      setFormData({
+        fullName: '',
+        email: '',
+        password: '',
+        phone: '',
+        role: 'staff',
+        roleTitle: 'Senior Stylist',
+        commissionRate: 10,
+        specialties: 'Hair Architecture, Styling',
+        shiftStart: '10:00',
+        shiftEnd: '20:00',
+        bio: '',
+        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80'
+      });
+      setTimeout(() => {
+        setAddModalOpen(false);
+        setRegisterSuccess('');
+      }, 1200);
+    } catch (err) {
+      setRegisterError(err.message || 'Failed to register staff member.');
+    } finally {
+      setRegisterLoading(false);
+    }
   };
 
   const handleSaveEdit = async (e) => {
@@ -163,11 +195,11 @@ export default function StaffPage() {
 
         {isAdmin && (
           <button
-            onClick={() => setAddModalOpen(true)}
+            onClick={() => { setRegisterError(''); setRegisterSuccess(''); setAddModalOpen(true); }}
             className="inline-flex items-center space-x-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-champagne-500 to-amber-600 text-espresso-950 font-semibold text-xs font-mono uppercase tracking-wider hover:brightness-110 shadow-lg shadow-champagne-500/25 transition-all self-start sm:self-auto"
           >
-            <Plus className="w-4 h-4" />
-            <span>Add New Staff</span>
+            <UserPlus className="w-4 h-4" />
+            <span>Register Staff</span>
           </button>
         )}
       </div>
@@ -211,7 +243,7 @@ export default function StaffPage() {
             ₹{invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0).toLocaleString('en-IN')}
           </div>
           <p className="text-[11px] font-mono text-purple-300/70 mt-1">
-            Tracked in Supabase POS billing
+            Tracked in Studio POS billing
           </p>
         </div>
 
@@ -368,12 +400,12 @@ export default function StaffPage() {
         })}
       </div>
 
-      {/* 4. ADD NEW STAFF MODAL */}
+      {/* 4. REGISTER NEW STAFF MODAL */}
       {addModalOpen && (
         <div className="fixed inset-0 z-50 bg-espresso-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
           <div className="relative max-w-lg w-full bg-espresso-900 border border-champagne-500/40 rounded-3xl p-6 sm:p-7 shadow-2xl my-8">
             <div className="flex items-center justify-between mb-4 pb-2 border-b border-champagne-500/20">
-              <h3 className="font-serif text-xl text-warmIvory">Add Master Stylist / Staff</h3>
+              <h3 className="font-serif text-xl text-warmIvory">Register New Staff Account</h3>
               <button
                 onClick={() => setAddModalOpen(false)}
                 className="p-1.5 rounded-full bg-espresso-800 text-champagne-300 hover:text-champagne-100"
@@ -382,26 +414,54 @@ export default function StaffPage() {
               </button>
             </div>
 
+            {registerError && (
+              <div className="mb-3 p-3 rounded-xl bg-rose-950/50 border border-rose-500/30 flex items-center space-x-2 text-rose-300 text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{registerError}</span>
+              </div>
+            )}
+
+            {registerSuccess && (
+              <div className="mb-3 p-3 rounded-xl bg-emerald-950/50 border border-emerald-500/30 flex items-center space-x-2 text-emerald-300 text-xs">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{registerSuccess}</span>
+              </div>
+            )}
+
             <form onSubmit={handleSaveAdd} className="space-y-3.5 text-xs font-mono">
-              <div>
-                <label className="text-champagne-400 block mb-1">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Natasha Poonawalla"
-                  value={formData.fullName}
-                  onChange={(e) => setFormData(prev => ({ ...prev, fullName: e.target.value }))}
-                  className="w-full bg-espresso-950 border border-champagne-500/30 rounded-xl px-3 py-2 text-warmIvory focus:outline-none"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-champagne-400 block mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Riya Kulkarni"
+                    value={formData.fullName}
+                    onChange={(e) => setFormData(prev => ({ ...prev, fullName: e.target.value }))}
+                    className="w-full bg-espresso-950 border border-champagne-500/30 rounded-xl px-3 py-2 text-warmIvory focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-champagne-400 block mb-1">Access Role *</label>
+                  <select
+                    value={formData.role}
+                    onChange={(e) => setFormData(prev => ({ ...prev, role: e.target.value }))}
+                    className="w-full bg-espresso-950 border border-champagne-500/30 rounded-xl px-3 py-2 text-warmIvory focus:outline-none"
+                  >
+                    <option value="staff">Staff</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-champagne-400 block mb-1">Email Address *</label>
+                  <label className="text-champagne-400 block mb-1">Login Email *</label>
                   <input
                     type="email"
                     required
-                    placeholder="natasha@brownbybhumika.com"
+                    placeholder="riya@brownbybhumika.com"
                     value={formData.email}
                     onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
                     className="w-full bg-espresso-950 border border-champagne-500/30 rounded-xl px-3 py-2 text-warmIvory focus:outline-none"
@@ -409,15 +469,37 @@ export default function StaffPage() {
                 </div>
 
                 <div>
-                  <label className="text-champagne-400 block mb-1">Mobile Phone *</label>
-                  <input
-                    type="tel"
-                    placeholder="+91 98230 45682"
-                    value={formData.phone}
-                    onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
-                    className="w-full bg-espresso-950 border border-champagne-500/30 rounded-xl px-3 py-2 text-warmIvory focus:outline-none"
-                  />
+                  <label className="text-champagne-400 block mb-1">Login Password *</label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      placeholder="Min 6 characters"
+                      value={formData.password}
+                      onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
+                      className="w-full bg-espresso-950 border border-champagne-500/30 rounded-xl px-3 pr-9 py-2 text-warmIvory focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(p => !p)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-champagne-400 hover:text-champagne-200"
+                    >
+                      {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
                 </div>
+              </div>
+
+              <div>
+                <label className="text-champagne-400 block mb-1">Mobile Phone</label>
+                <input
+                  type="tel"
+                  placeholder="+91 98230 45682"
+                  value={formData.phone}
+                  onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
+                  className="w-full bg-espresso-950 border border-champagne-500/30 rounded-xl px-3 py-2 text-warmIvory focus:outline-none"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -498,9 +580,10 @@ export default function StaffPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-champagne-500 to-amber-600 text-espresso-950 font-bold uppercase"
+                  disabled={registerLoading}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-champagne-500 to-amber-600 text-espresso-950 font-bold uppercase disabled:opacity-60"
                 >
-                  Save to Supabase
+                  {registerLoading ? 'Registering...' : 'Register Staff Member'}
                 </button>
               </div>
             </form>
