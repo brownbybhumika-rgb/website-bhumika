@@ -10,7 +10,9 @@ function DesktopExperienceCard({ exp, idx, onBookExperience }) {
   const handleMouseEnter = () => {
     setIsHovered(true);
     if (videoRef.current) {
-      videoRef.current.currentTime = 0;
+      if (videoRef.current.readyState > 0) {
+        videoRef.current.currentTime = 0;
+      }
       const playPromise = videoRef.current.play();
       if (playPromise !== undefined) {
         playPromise.catch(() => {});
@@ -51,7 +53,7 @@ function DesktopExperienceCard({ exp, idx, onBookExperience }) {
             muted
             loop
             playsInline
-            preload="metadata"
+            preload="none"
             className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-500 pointer-events-none ${
               isHovered ? 'opacity-100' : 'opacity-0'
             }`}
@@ -131,7 +133,9 @@ function MobileStackedCard({ exp, idx, total, isActive, stackDepth, dragOffset, 
     if (!video || !exp.video) return;
 
     if (isActive) {
-      video.currentTime = 0;
+      if (video.readyState > 0) {
+        video.currentTime = 0;
+      }
       const playPromise = video.play();
       if (playPromise !== undefined) {
         playPromise.catch(() => {});
@@ -192,12 +196,12 @@ function MobileStackedCard({ exp, idx, total, isActive, stackDepth, dragOffset, 
         {exp.video && (
           <video
             ref={videoRef}
-            src={exp.video}
+            src={isActive ? exp.video : undefined}
             muted
             loop
             playsInline
             autoPlay={isActive}
-            preload="auto"
+            preload={isActive ? 'auto' : 'none'}
             className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-300 pointer-events-none ${
               isActive ? 'opacity-100' : 'opacity-0'
             }`}
@@ -468,6 +472,17 @@ function MobileExperiencesStack({ experiences, onBookExperience }) {
 /* ─── MAIN SIGNATURE EXPERIENCES SECTION ─── */
 export default function SignatureExperiences({ onBookExperience }) {
   const experiences = STUDIO_CONFIG.signatureExperiences;
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (e) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   return (
     <section 
@@ -490,25 +505,26 @@ export default function SignatureExperiences({ onBookExperience }) {
           </p>
         </div>
 
-        {/* DESKTOP VIEW: 2-Column Grid with Hover Playback */}
-        <div className="hidden md:grid md:grid-cols-2 gap-8 lg:gap-10">
-          {experiences.map((exp, idx) => (
-            <DesktopExperienceCard 
-              key={exp.id} 
-              exp={exp} 
-              idx={idx} 
+        {/* Render only the active viewport layout so hidden mobile/desktop videos don't compete on initial load */}
+        {isDesktop ? (
+          <div className="grid grid-cols-2 gap-8 lg:gap-10">
+            {experiences.map((exp, idx) => (
+              <DesktopExperienceCard 
+                key={exp.id} 
+                exp={exp} 
+                idx={idx} 
+                onBookExperience={onBookExperience} 
+              />
+            ))}
+          </div>
+        ) : (
+          <div>
+            <MobileExperiencesStack 
+              experiences={experiences} 
               onBookExperience={onBookExperience} 
             />
-          ))}
-        </div>
-
-        {/* MOBILE VIEW: Tinder-Style Stacked Card Deck with Video Autoplay */}
-        <div className="block md:hidden">
-          <MobileExperiencesStack 
-            experiences={experiences} 
-            onBookExperience={onBookExperience} 
-          />
-        </div>
+          </div>
+        )}
 
       </div>
     </section>

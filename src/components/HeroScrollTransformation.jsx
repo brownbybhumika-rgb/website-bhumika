@@ -1,9 +1,12 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState, useCallback } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { STUDIO_CONFIG } from '../config/studioConfig';
-import AmbientCanvas3D from './AmbientCanvas3D';
 import { ArrowDown, Calendar, Sparkles, Play, Pause, RotateCcw } from 'lucide-react';
+
+// Deferred: three.js is ~450KB and purely decorative ambient polish behind the
+// hero video, so it shouldn't block first paint of the actual hero content.
+const AmbientCanvas3D = lazy(() => import('./AmbientCanvas3D'));
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -63,9 +66,34 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
   const [playbackProgress, setPlaybackProgress] = useState(0);
   const [hasCompleted, setHasCompleted] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
+  const [showAmbientCanvas, setShowAmbientCanvas] = useState(false);
 
   const hasTriggeredTransitionRef = useRef(false);
   const wasScrolledDownRef = useRef(false);
+
+  // Defer the three.js ambient canvas until the hero video has buffered enough
+  // to start playing (or after a fallback delay) so its ~450KB chunk doesn't
+  // compete with the hero video on slower connections.
+  useEffect(() => {
+    const video = videoRef.current;
+    let fallbackId = null;
+    const enable = () => setShowAmbientCanvas(true);
+
+    if (video && video.readyState >= 3) {
+      enable();
+      return undefined;
+    }
+
+    if (video) {
+      video.addEventListener('canplay', enable, { once: true });
+    }
+    fallbackId = setTimeout(enable, 6000);
+
+    return () => {
+      if (video) video.removeEventListener('canplay', enable);
+      if (fallbackId) clearTimeout(fallbackId);
+    };
+  }, []);
 
   // Determine stage from video timestamp
   const getStageFromTime = useCallback((time) => {
@@ -350,8 +378,8 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
             tabIndex={-1}
             aria-label="Full screen cinematic transformation video"
           >
+            <source src="/videos/hero-transformation-mobile.mp4" type="video/mp4" media="(max-width: 767px)" />
             <source src="/videos/hero-transformation.mp4" type="video/mp4" />
-            <source src="/videos/hero-transformation-mobile.mp4" type="video/mp4" />
           </video>
 
           {/* Cinematic Vignettes & Shading */}
@@ -365,8 +393,12 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(20,12,8,0.4)_100%)] pointer-events-none" />
         </div>
 
-      {/* 2. AMBIENT THREE.JS 3D GOLD PARTICLES LAYER */}
-      <AmbientCanvas3D className="z-10" />
+      {/* 2. AMBIENT THREE.JS 3D GOLD PARTICLES LAYER (mounted once idle, see above) */}
+      {showAmbientCanvas && (
+        <Suspense fallback={null}>
+          <AmbientCanvas3D className="z-10" />
+        </Suspense>
+      )}
 
       {/* ============================================================== */}
       {/* 3. LOWER THIRD: EDITORIAL CAMPAIGN TYPOGRAPHY (Clear of Face)  */}

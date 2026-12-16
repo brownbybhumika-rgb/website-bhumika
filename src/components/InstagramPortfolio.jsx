@@ -195,6 +195,7 @@ export default function InstagramPortfolio() {
               {slides.map((item, idx) => {
                 const embedUrl = getInstagramEmbedUrl(item.instagramUrl);
                 const slideKey = `${item.id}-${idx}`;
+                const isVisibleSlide = idx >= currentIndex && idx < currentIndex + itemsPerView;
 
                 if (!item.image && !item.video && embedUrl) {
                   return (
@@ -234,7 +235,7 @@ export default function InstagramPortfolio() {
                       className="group relative rounded-2xl overflow-hidden glass-panel border border-champagne-500/20 aspect-[4/5] cursor-pointer bg-espresso-900"
                       onClick={() => setLightboxItem(item)}
                     >
-                      {item.video ? (
+                      {item.video && isVisibleSlide ? (
                         <video
                           src={item.video}
                           poster={item.image}
@@ -242,7 +243,15 @@ export default function InstagramPortfolio() {
                           muted
                           loop
                           playsInline
+                          preload="auto"
                           className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
+                        />
+                      ) : item.video ? (
+                        <img
+                          src={item.image}
+                          alt={item.title}
+                          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 filter brightness-95"
+                          loading="lazy"
                         />
                       ) : (
                         <img

@@ -247,34 +247,60 @@ export default function ServicesCatalogue({ onSelectService }) {
   // meant the same 10.8MB reel was fetched three times (attribute + fetch + the
   // load() after the swap), and swapping src on an element that already held
   // decoded frames reset it to HAVE_NOTHING — a visible blank flash mid-session.
+  // Deferred until the section is actually near the viewport: fetching this
+  // 7MB+ reel unconditionally on mount made it compete for bandwidth with the
+  // hero video and every other above-the-fold asset loading at the same time.
   useEffect(() => {
     let isCancelled = false;
     let objectUrl = null;
 
-    fetch('/videos/services-master-reel.mp4')
-      .then((res) => {
-        if (!res.ok) throw new Error('Video fetch response not ok');
-        return res.blob();
-      })
-      .then((blob) => {
-        if (isCancelled) return;
-        objectUrl = URL.createObjectURL(blob);
-        const video = videoRef.current;
-        if (!video) return;
-        video.src = objectUrl;
-        video.load();
-      })
-      .catch((err) => {
-        console.warn('Reel blob preload failed, streaming directly instead:', err);
-        const video = videoRef.current;
-        if (video && !video.src) {
-          video.src = '/videos/services-master-reel.mp4';
+    const loadReel = () => {
+      fetch('/videos/services-master-reel.mp4')
+        .then((res) => {
+          if (!res.ok) throw new Error('Video fetch response not ok');
+          return res.blob();
+        })
+        .then((blob) => {
+          if (isCancelled) return;
+          objectUrl = URL.createObjectURL(blob);
+          const video = videoRef.current;
+          if (!video) return;
+          video.src = objectUrl;
           video.load();
+        })
+        .catch((err) => {
+          console.warn('Reel blob preload failed, streaming directly instead:', err);
+          const video = videoRef.current;
+          if (video && !video.src) {
+            video.src = '/videos/services-master-reel.mp4';
+            video.load();
+          }
+        });
+    };
+
+    const container = containerRef.current;
+    if (!container || typeof IntersectionObserver === 'undefined') {
+      loadReel();
+      return () => {
+        isCancelled = true;
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      };
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          loadReel();
         }
-      });
+      },
+      { threshold: 0.05, rootMargin: '0px' }
+    );
+    observer.observe(container);
 
     return () => {
       isCancelled = true;
+      observer.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, []);
