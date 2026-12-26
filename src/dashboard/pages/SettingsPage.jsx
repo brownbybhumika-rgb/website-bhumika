@@ -72,7 +72,7 @@ export default function SettingsPage() {
 
           <div className="bg-espresso-950 p-4 rounded-2xl border border-champagne-500/15 space-y-1">
             <span className="text-champagne-400 uppercase text-[10px]">Concierge Contact</span>
-            <p className="text-warmIvory">+91 98230 45678 (WhatsApp Verified)</p>
+            <p className="text-warmIvory">+91 86690 78497 (WhatsApp Verified)</p>
             <p className="text-champagne-400/80">atelier@brownbybhumika.com</p>
           </div>
 

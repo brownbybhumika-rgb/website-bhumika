@@ -119,7 +119,7 @@ Would you prefer a morning or afternoon slot this week?
 
 Warmly,
 *Brown by Bhumika Luxury Studio*
-📞 +91 98220 12345`;
+📞 +91 86690 78497`;
     }
 
     if (templateType === 'trial_reminder') {

@@ -42,7 +42,7 @@ export default function AtelierLocation({ onBookClick }) {
 
             <div className="pt-4 flex flex-wrap gap-3">
               <a
-                href={`https://wa.me/${SALON_DATA.brand.whatsapp}?text=Hello%20Bhumika%20Atelier!%20I%20would%20like%20to%20reserve%20an%20appointment.`}
+                href={`https://wa.me/${SALON_DATA.brand.whatsapp.replace(/[^0-9]/g, '')}?text=Hello%20Bhumika%20Atelier!%20I%20would%20like%20to%20reserve%20an%20appointment.`}
                 target="_blank"
                 rel="noreferrer"
                 className="px-5 py-2.5 rounded-full bg-white text-black font-semibold text-xs uppercase tracking-wider hover:bg-white/90 transition flex items-center space-x-2"

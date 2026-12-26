@@ -8,8 +8,8 @@ export const SALON_DATA = {
     studentsGraduated: "2,400+",
     rating: "4.9",
     reviewCount: "1,420+",
-    phone: "+91 98765 43210",
-    whatsapp: "+919876543210",
+    phone: "+91 86690 78497",
+    whatsapp: "+918669078497",
     email: "concierge@bhumikabeauty.com",
     address: "Atelier No. 4, Grand Emporio Avenue, Bandra West, Mumbai 400050",
     hours: "Tuesday – Sunday: 10:00 AM – 9:00 PM (Monday by VIP appointment only)"

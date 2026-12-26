@@ -305,7 +305,7 @@ export default function StaffPage() {
                       <div className="flex items-center space-x-3 text-[11px] font-mono text-champagne-400/80 mt-1">
                         <span className="flex items-center space-x-1">
                           <Phone className="w-3 h-3 text-emerald-400" />
-                          <span>{st.phone || '+91 98230 45678'}</span>
+                          <span>{st.phone || '+91 86690 78497'}</span>
                         </span>
                       </div>
                     </div>

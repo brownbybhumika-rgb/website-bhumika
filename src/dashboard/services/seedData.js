@@ -10,7 +10,7 @@ export const INITIAL_STAFF = [
     fullName: "Bhumika",
     role: "admin",
     roleTitle: "Creative Director & Founder",
-    phone: "+91 98230 45678",
+    phone: "+91 86690 78497",
     avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
     commissionRate: 15.0,
     isActive: true

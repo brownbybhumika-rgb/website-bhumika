@@ -52,7 +52,7 @@ CURRICULUM HIGHLIGHTS:
 
 For admissions inquiry:
 Admissions Dean: admissions@bhumikabeauty.com
-WhatsApp: +91 98765 43210
+WhatsApp: +91 86690 78497
 Website: www.bhumikabeauty.com
 ========================================================================
     `;

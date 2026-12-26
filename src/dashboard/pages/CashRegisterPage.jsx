@@ -167,7 +167,7 @@ export default function CashRegisterPage() {
       transactions: pettyCashTxs
     });
 
-    const ownerPhone = "919822012345"; // Bhumika Chawla (Owner)
+    const ownerPhone = "918669078497"; // Bhumika Chawla (Owner)
     const encoded = encodeURIComponent(reportText);
     window.open(`https://api.whatsapp.com/send?phone=${ownerPhone}&text=${encoded}`, '_blank');
   };

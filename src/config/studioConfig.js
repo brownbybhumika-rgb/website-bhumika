@@ -36,9 +36,9 @@ export const STUDIO_CONFIG = {
       embedQuery: "Goodluck Chowk, Ferguson College Road, Deccan Gymkhana, Pune"
     },
     contact: {
-      phone: "+91 98230 45678",
-      phoneFormatted: "+91 98230 45678",
-      whatsapp: "+919823045678",
+      phone: "+91 86690 78497",
+      phoneFormatted: "+91 86690 78497",
+      whatsapp: "+918669078497",
       email: "atelier@brownbybhumika.com",
       instagramHandle: "@brownbybhumika",
       instagramArtistHandle: "@bhumika_makeupartist",

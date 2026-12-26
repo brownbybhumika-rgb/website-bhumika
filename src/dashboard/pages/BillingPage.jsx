@@ -869,7 +869,7 @@ export default function BillingPage() {
                 Haute Unisex Salon • Goodluck Chowk, FC Road, Pune
               </p>
               <p className="text-[10px] font-mono text-gray-500">
-                GSTIN: 27AABCB1234F1Z6 • Phone: +91 98230 45678
+                GSTIN: 27AABCB1234F1Z6 • Phone: +91 86690 78497
               </p>
             </div>
 
