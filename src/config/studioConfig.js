@@ -41,9 +41,9 @@ export const STUDIO_CONFIG = {
       whatsapp: "+918669078497",
       email: "atelier@brownbybhumika.com",
       instagramHandle: "@brownbybhumika",
-      instagramArtistHandle: "@bhumika_makeupartist",
+      instagramArtistHandle: "@bhumikapatelartistry",
       instagramUrl: "https://instagram.com/brownbybhumika",
-      instagramArtistUrl: "https://instagram.com/bhumika_makeupartist"
+      instagramArtistUrl: "https://www.instagram.com/bhumikapatelartistry"
     },
     rateCardImage: "/images/rate-card.jpg"
   },
