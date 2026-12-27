@@ -842,31 +842,54 @@ export const STUDIO_CONFIG = {
     googlePlaceUrl: "https://maps.google.com/?cid=15154830286146523998",
     reviews: [
       {
-        id: "rev-1",
-        author: "Verified Pune Patron",
+        id: "google-rev-1",
+        author: "Shivani Bhanage",
+        authorPhoto: "https://lh3.googleusercontent.com/a-/ALV-UjXeScoVYD-sUUFer8jOd9JJlcojyQtKX4WyO0Q5y-iFg5JnEsPE=s128-c0x00000000-cc-rp-mo",
         rating: 5,
-        date: "Recent Google Review",
+        date: "in the last week",
         source: "Google Business Profile",
-        service: "Hair & Bridal Artistry",
-        quote: "Bhumika is exceptionally talented! The hair transformation and makeup were beyond perfection — elegant, understated yet breathtakingly royal. The studio in Deccan Gymkhana feels so warm and luxurious."
+        service: "Verified Google Review",
+        quote: "Had such a lovely self-care experience! Everything was absolutely perfect, from the ambience to the service. The staff was warm, attentive and made the entire experience so relaxing and rejuvenating.Truly worth it! Would definitely recommend. ✨"
       },
       {
-        id: "rev-2",
-        author: "Bridal Client",
+        id: "google-rev-2",
+        author: "vishal pawar",
+        authorPhoto: "https://lh3.googleusercontent.com/a-/ALV-UjX1TPlqbaIJXO43qMqZBDcI2mOt3gBtdIYMJbSh97BqAo8t_Vh2=s128-c0x00000000-cc-rp-mo",
         rating: 5,
-        date: "Verified Studio Client",
-        source: "Direct Studio Feedback",
-        service: "Bespoke Bridal Edit",
-        quote: "The bridal transformation in chocolate and gold was exactly what I dreamed of. No heavy cakes of makeup — just pure radiance that stayed flawless through the entire evening."
+        date: "2 weeks ago",
+        source: "Google Business Profile",
+        service: "Verified Google Review",
+        quote: "Visited Brown by Bhumika recently and had a really good experience. Loved the ambience and the overall vibe of the place. The service was great, and everything was handled very professionally. Definitely visiting again!"
       },
       {
-        id: "rev-3",
-        author: "Haircut & Color Patron",
+        id: "google-rev-3",
+        author: "renuka pawar",
+        authorPhoto: "https://lh3.googleusercontent.com/a-/ALV-UjUCMkqgblpG0RVkIWurMci6wh-pDF81JfFf4XlvOXCdOHDjQL8=s128-c0x00000000-cc-rp-mo",
         rating: 5,
-        date: "Studio Consultation",
-        source: "Pune Client Feedback",
-        service: "Balayage & Creative Cut",
-        quote: "Best salon experience on FC Road. Bhumika took the time to study my face cut before suggesting the highlights. The result looks straight out of a high-fashion editorial."
+        date: "2 weeks ago",
+        source: "Google Business Profile",
+        service: "Verified Google Review",
+        quote: "Had an amazing experience at Brown by Bhumika..🤎🤎 Loved the ambience, excellent service, and friendly staff. Very professional and welcoming. Highly satisfied with the overall experience. Definitely recommend visiting!"
+      },
+      {
+        id: "google-rev-4",
+        author: "Balu Kanichhe",
+        authorPhoto: "https://lh3.googleusercontent.com/a-/ALV-UjVlB-D59z5tGbb-x5wSWs8KSAsm_ItRMMK9XSt_t_IY5-bMpa1b=s128-c0x00000000-cc-rp-mo-ba2",
+        rating: 5,
+        date: "a month ago",
+        source: "Google Business Profile",
+        service: "Verified Google Review",
+        quote: "Had a really great experience at this salon! The haircut was done perfectly, with great attention to detail and a professional approach. The staff was friendly, welcoming, and made sure I was comfortable throughout. The salon interior is equally impressive — beautifully designed, clean, modern, and has a very relaxing vibe. Definitely worth visiting. Highly recommended! ✨"
+      },
+      {
+        id: "google-rev-5",
+        author: "Harsh Shah",
+        authorPhoto: "https://lh3.googleusercontent.com/a/ACg8ocLeFVNohZcv-eLBrZLE4XzeD9LmVMek3VHvU07OK2PXPCSKgJo=s128-c0x00000000-cc-rp-mo-ba5",
+        rating: 5,
+        date: "a month ago",
+        source: "Google Business Profile",
+        service: "Verified Google Review",
+        quote: "An absolutely wonderful experience at Brown By Bhumika – Luxury Beauty Experience! ✨ From the beautiful ambience to the warm hospitality and exceptional services, everything is truly outstanding. Bhumika’s professionalism, creativity, attention to detail and passion for her work make the entire experience special. Wishing Bhumika and her entire team continued success. A must-visit destination for anyone looking for a truly luxurious beauty experience! ❤️"
       }
     ]
   }
