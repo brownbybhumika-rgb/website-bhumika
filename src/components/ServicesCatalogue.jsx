@@ -179,7 +179,7 @@ function FloatingTariffCard({
             </button>
 
             {showRates && (
-              <div className="mt-2 space-y-1.5 max-h-28 sm:max-h-36 overflow-y-auto pr-1">
+              <div className="mt-2 space-y-1.5 max-h-28 sm:max-h-36 overflow-y-auto overscroll-contain pr-1">
                 {service.services.map((sub, idx) => (
                   <div 
                     key={idx}
@@ -243,6 +243,23 @@ export default function ServicesCatalogue({ onSelectService }) {
   const videoProxyRef = useRef({ time: 0 });
   const entrySettleTimerRef = useRef(null);
   const hasPlayedIntroRef = useRef(false);
+  const cardBoundsRef = useRef(null);
+  const cardStageRef = useRef(null);
+
+  const captureCardBounds = useCallback((step = activeStepRef.current) => {
+    const wrapper = cardElementsRef.current[step];
+    const card = wrapper?.querySelector('[data-service-card="true"]');
+    if (!card) return;
+    const rect = card.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      cardBoundsRef.current = {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+      };
+    }
+  }, []);
 
   // Preload the reel once as a local Blob URL for zero-latency seeking.
   //
@@ -373,7 +390,8 @@ export default function ServicesCatalogue({ onSelectService }) {
     });
 
     if (overlayRef.current) gsap.set(overlayRef.current, { opacity: 1 });
-  }, [seekVideo]);
+    requestAnimationFrame(() => captureCardBounds(step));
+  }, [seekVideo, captureCardBounds]);
 
   /**
    * Central Step-by-Step Transition Controller
@@ -385,6 +403,7 @@ export default function ServicesCatalogue({ onSelectService }) {
     if (isTransitioningRef.current && !isInitial) return;
 
     const fromStep = activeStepRef.current;
+    captureCardBounds(fromStep);
 
     // Re-requesting the step that is already on screen used to run an exit tween
     // and an enter tween against the SAME element while fading the dimmer fully
@@ -430,6 +449,7 @@ export default function ServicesCatalogue({ onSelectService }) {
       onComplete: () => {
         seekVideo(video, targetTime);
         isTransitioningRef.current = false;
+        captureCardBounds(targetStep);
       }
     });
 
@@ -607,14 +627,24 @@ export default function ServicesCatalogue({ onSelectService }) {
     if (isTransitioningRef.current || isExitingRef.current) return;
     const current = activeStepRef.current;
 
+    const alignSectionViewport = () => {
+      const container = containerRef.current;
+      if (!container) return;
+      if (Math.abs(window.scrollY - container.offsetTop) > 4) {
+        window.scrollTo({ top: container.offsetTop, behavior: 'smooth' });
+      }
+    };
+
     if (direction === 'down') {
       if (current < total - 1) {
+        alignSectionViewport();
         transitionToStep(current + 1);
       } else {
         exitToNextSection();
       }
     } else if (direction === 'up') {
       if (current > 0) {
+        alignSectionViewport();
         transitionToStep(current - 1);
       } else {
         exitToPrevSection();
@@ -703,6 +733,33 @@ export default function ServicesCatalogue({ onSelectService }) {
     const isCardTarget = (target) =>
       Boolean(target && target.closest && target.closest('[data-service-card="true"]'));
 
+    const isOverCardZone = (target, point) => {
+      if (isCardTarget(target)) {
+        captureCardBounds(activeStepRef.current);
+        return true;
+      }
+      const x = point?.clientX;
+      const y = point?.clientY;
+      if (typeof x === 'number' && typeof y === 'number') {
+        const b = cardBoundsRef.current;
+        if (b && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) {
+          return true;
+        }
+        // Fallback during active crossfade transitions or before first settle
+        if (isTransitioningRef.current && cardStageRef.current) {
+          const s = cardStageRef.current.getBoundingClientRect();
+          const maxCardW = window.innerWidth >= 1024 ? 672 : 512;
+          const cardW = Math.min(s.width, maxCardW);
+          const left = s.left + (s.width - cardW) / 2;
+          const right = left + cardW;
+          if (x >= left && x <= right && y >= s.top && y <= s.bottom) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
     const isSectionCenteredInView = () => {
       const container = containerRef.current;
       if (!container) return false;
@@ -712,21 +769,30 @@ export default function ServicesCatalogue({ onSelectService }) {
 
     const onWheel = (e) => {
       if (isExitingRef.current || !isSectionCenteredInView()) return;
-      if (!isCardTarget(e.target)) return; // Outside card: allow normal page scroll
+      if (!isOverCardZone(e.target, e)) return; // Outside card: allow normal page scroll
 
-      // Let user scroll inside expanded rates accordion if it actually overflows
-      const scrollableRates = e.target && e.target.closest ? e.target.closest('.overflow-y-auto') : null;
-      if (scrollableRates && scrollableRates.scrollHeight > scrollableRates.clientHeight + 2) {
+      // Keep wheel locked while cards are crossfading (during the visibility:hidden gap
+      // between outgoing and incoming cards, e.target falls through to the section).
+      if (isTransitioningRef.current) {
+        if (e.cancelable) e.preventDefault();
         return;
       }
 
-      const current = activeStepRef.current;
       const isScrollingDown = e.deltaY > 0;
       const isScrollingUp = e.deltaY < 0;
 
-      // At the first/last card boundary, let native page scroll exit smoothly
-      if ((current === 0 && isScrollingUp) || (current === total - 1 && isScrollingDown)) {
-        return;
+      // Only let inner rates list scroll when it can actually move in this direction;
+      // overscroll-contain prevents scroll-chaining to the page, and once at top/bottom
+      // we fall through to step cards without moving the page.
+      const scrollableRates = e.target && e.target.closest ? e.target.closest('.overflow-y-auto') : null;
+      if (scrollableRates && scrollableRates.scrollHeight > scrollableRates.clientHeight + 2) {
+        const canScrollDown =
+          isScrollingDown &&
+          scrollableRates.scrollTop + scrollableRates.clientHeight < scrollableRates.scrollHeight - 2;
+        const canScrollUp = isScrollingUp && scrollableRates.scrollTop > 2;
+        if (canScrollDown || canScrollUp) {
+          return;
+        }
       }
 
       if (e.cancelable) e.preventDefault();
@@ -743,9 +809,10 @@ export default function ServicesCatalogue({ onSelectService }) {
 
     const onTouchStart = (e) => {
       if (isExitingRef.current || !isSectionCenteredInView()) return;
-      if (!isCardTarget(e.target)) return; // Outside card: allow normal page swipe
+      const touch = e.touches[0];
+      if (!isOverCardZone(e.target, touch)) return; // Outside card: allow normal page swipe
 
-      touchStartY = e.touches[0].clientY;
+      touchStartY = touch.clientY;
       touchPrevY = touchStartY;
       isTouchActive = true;
       const candidateScroller = e.target && e.target.closest
@@ -815,7 +882,7 @@ export default function ServicesCatalogue({ onSelectService }) {
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [handleGesture, total]);
+  }, [handleGesture, total, captureCardBounds]);
 
   const handleScrollToPricing = () => {
     setSectionLocked(false);
@@ -925,7 +992,8 @@ export default function ServicesCatalogue({ onSelectService }) {
         {/* ============================================================== */}
         {/* 3. CENTER STAGE: 3D FLOATING TARIFF CARDS                      */}
         {/* ============================================================== */}
-        <div 
+        <div
+          ref={cardStageRef}
           className="relative w-full max-w-6xl mx-auto h-[62vh] sm:h-[66vh] my-auto flex items-center justify-center overflow-visible z-20"
           style={{ 
             perspective: '1600px',
