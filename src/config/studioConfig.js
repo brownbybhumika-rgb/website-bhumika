@@ -28,11 +28,11 @@ export const STUDIO_CONFIG = {
     },
     googleBusiness: {
       rating: 5.0,
-      reviewCount: 1,
+      reviewCount: 19,
       badgeText: "5.0 ★ Google Verified Profile",
       closingTime: "8:00 PM",
       openingHoursText: "Tue – Sun: 10:00 AM – 8:00 PM (Monday: By VIP Appointment)",
-      mapsUrl: "https://maps.google.com/?q=Goodluck+Chowk+Ferguson+College+Road+Deccan+Gymkhana+Pune+411004",
+      mapsUrl: "https://maps.google.com/?cid=15154830286146523998",
       embedQuery: "Goodluck Chowk, Ferguson College Road, Deccan Gymkhana, Pune"
     },
     contact: {
@@ -838,8 +838,8 @@ export const STUDIO_CONFIG = {
   // 9. VERIFIED CUSTOMER TESTIMONIALS
   testimonials: {
     googleRating: "5.0",
-    googleReviewCount: "1",
-    googlePlaceUrl: "https://maps.google.com/?q=Goodluck+Chowk+Ferguson+College+Road+Deccan+Gymkhana+Pune+411004",
+    googleReviewCount: "19",
+    googlePlaceUrl: "https://maps.google.com/?cid=15154830286146523998",
     reviews: [
       {
         id: "rev-1",

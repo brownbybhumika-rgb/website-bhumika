@@ -3,7 +3,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|videos/|images/|frames/).*)",
+      "source": "/((?!api/|assets/|videos/|images/|frames/).*)",
       "destination": "/index.html"
     }
   ],
