@@ -240,7 +240,7 @@ export const STUDIO_CONFIG = {
       serviceCount: 4,
       services: [
         { name: "Female Haircut (Creative Director)", price: "₹1,500", desc: "Signature structural cut & couture finish" },
-        { name: "Male Haircut (Creative Director)", price: "₹700", desc: "Precision silhouette tailoring" },
+        { name: "Male Haircut (Creative Director)", price: "₹1,000", desc: "Precision silhouette tailoring" },
         { name: "Child Haircut Female (Bhumika)", price: "₹600", desc: "Custom younger profile shaping" },
         { name: "Child Haircut Male (Bhumika)", price: "₹500", desc: "Signature styling for boys" }
       ]
@@ -413,7 +413,7 @@ export const STUDIO_CONFIG = {
           name: "Creative Director (Bhumika)",
           items: [
             { name: "Female Haircut", price: "₹1,500", highlight: true },
-            { name: "Male Haircut", price: "₹700" },
+            { name: "Male Haircut", price: "₹1,000" },
             { name: "Child Haircut (Female)", price: "₹600" },
             { name: "Child Haircut (Male)", price: "₹500" }
           ]
@@ -589,7 +589,7 @@ export const STUDIO_CONFIG = {
           name: "Men's Barbering & Texture",
           items: [
             { name: "Men's Haircut", price: "₹700" },
-            { name: "Creative Director Men's Cut", price: "₹700" },
+            { name: "Creative Director Men's Cut", price: "₹1,000" },
             { name: "Shaving", price: "₹300" },
             { name: "Beard Trim & Shape Up", price: "₹450" },
             { name: "Beard Color", price: "₹700" },
@@ -723,7 +723,7 @@ export const STUDIO_CONFIG = {
       title: "Men's Executive Barbering Combo",
       badge: "Male Grooming Concept",
       description: "Creative Director Men's Haircut, straight-razor beard sculpt, and 20-minute tension-relief head massage.",
-      promotionalPrice: "₹700 + ₹450 + ₹800",
+      promotionalPrice: "₹1,000 + ₹450 + ₹800",
       originalPrice: null,
       validity: "Deccan Studio Special",
       terms: "Full service barbering.",
