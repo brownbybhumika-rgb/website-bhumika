@@ -134,7 +134,20 @@ export function SalonProvider({ children }) {
         })));
       }
 
-      if (srvData) setServices(srvData);
+      if (srvData) {
+        setServices(srvData.map(s => ({
+          id: s.id,
+          name: s.name,
+          category: s.category,
+          subcategory: s.subcategory || '',
+          durationMins: Number(s.duration_mins ?? s.durationMins ?? 45),
+          price: Number(s.price || 0),
+          gstRate: Number(s.gst_rate ?? s.gstRate ?? 18),
+          description: s.description || '',
+          isPopular: Boolean(s.is_popular ?? s.isPopular),
+          isActive: s.is_active !== false
+        })));
+      }
       if (cliData) {
         setClients(cliData.map(c => ({
           id: c.id,
@@ -536,11 +549,19 @@ export function SalonProvider({ children }) {
   const createInvoice = async (invData) => {
     const invoiceNumber = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
+    let resolvedClientId = invData.clientId || null;
+    if (!resolvedClientId && invData.clientName && invData.clientPhone) {
+      const matchedOrCreated = await findOrCreateClient(invData.clientName, invData.clientPhone);
+      if (matchedOrCreated?.id && !String(matchedOrCreated.id).startsWith('cli-')) {
+        resolvedClientId = matchedOrCreated.id;
+      }
+    }
+
     const newInvoice = {
       id: `inv-${Date.now()}`,
       invoiceNumber,
       appointmentId: invData.appointmentId || null,
-      clientId: invData.clientId || null,
+      clientId: resolvedClientId,
       clientName: invData.clientName,
       clientPhone: invData.clientPhone,
       staffId: invData.staffId || null,
@@ -558,10 +579,14 @@ export function SalonProvider({ children }) {
     };
 
     setInvoices(prev => [newInvoice, ...prev]);
+    if (invData.appointmentId) {
+      setAppointments(prev => prev.map(a => a.id === invData.appointmentId ? { ...a, status: 'completed' } : a));
+    }
 
     if (isSupabaseConfigured && supabase) {
       const { data: liveInvoice } = await billingService.createInvoice({
         ...invData,
+        clientId: resolvedClientId,
         items: invData.items
       });
       if (liveInvoice) {

@@ -55,8 +55,16 @@ export default function SchedulerPage() {
     notes: ''
   });
 
-  // Client search suggestions in modal
+  // Client search & service filter suggestions in modal
   const [clientSearchQuery, setClientSearchQuery] = useState('');
+  const [serviceSearchQuery, setServiceSearchQuery] = useState('');
+  const [serviceCategoryFilter, setServiceCategoryFilter] = useState('All');
+
+  useEffect(() => {
+    if (staff.length > 0 && !formData.staffId) {
+      setFormData(prev => ({ ...prev, staffId: staff[0].id }));
+    }
+  }, [staff, formData.staffId]);
 
   // Check URL query parameter `?action=new` or `?staffId=...`
   useEffect(() => {
@@ -463,7 +471,7 @@ export default function SchedulerPage() {
                           </button>
                         )}
 
-                        {apt.status === 'in_chair' && (
+                        {(apt.status === 'in_chair' || apt.status === 'confirmed') && (
                           <button
                             onClick={() => navigate(`/dashboard/billing?action=pos&aptId=${apt.id}`)}
                             className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono transition-colors flex items-center space-x-1"
@@ -604,7 +612,7 @@ export default function SchedulerPage() {
                                 </button>
                               )}
 
-                              {matchingApt.status === 'in_chair' && (
+                              {(matchingApt.status === 'in_chair' || matchingApt.status === 'confirmed') && (
                                 <button
                                   onClick={() => navigate(`/dashboard/billing?action=pos&aptId=${matchingApt.id}`)}
                                   className="text-[9px] font-mono text-emerald-300 hover:underline px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20"
@@ -825,11 +833,53 @@ export default function SchedulerPage() {
 
               {/* Multi-Service Selector */}
               <div>
-                <label className="block text-[11px] font-mono uppercase tracking-wider text-champagne-400 mb-2">
-                  Select Services from Rate Card
-                </label>
+                <div className="flex items-center justify-between mb-2 gap-2">
+                  <label className="block text-[11px] font-mono uppercase tracking-wider text-champagne-400">
+                    Select Services from Rate Card
+                  </label>
+                  {formData.serviceIds.length > 0 && (
+                    <span className="text-[10px] font-mono text-emerald-300">
+                      {formData.serviceIds.length} selected • ₹{services
+                        .filter(s => formData.serviceIds.includes(s.id))
+                        .reduce((sum, s) => sum + Number(s.price || 0), 0)
+                        .toLocaleString('en-IN')}
+                    </span>
+                  )}
+                </div>
+
+                {/* Search & Category Filter */}
+                <div className="flex flex-col sm:flex-row gap-2 mb-2">
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 text-champagne-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Search service (e.g. Haircut, Balayage, Hydra)..."
+                      value={serviceSearchQuery}
+                      onChange={(e) => setServiceSearchQuery(e.target.value)}
+                      className="w-full bg-espresso-950 border border-champagne-500/25 rounded-xl pl-8 pr-3 py-1.5 text-xs text-champagne-100 placeholder-champagne-600 focus:outline-none focus:border-champagne-400"
+                    />
+                  </div>
+                  <select
+                    value={serviceCategoryFilter}
+                    onChange={(e) => setServiceCategoryFilter(e.target.value)}
+                    className="bg-espresso-950 border border-champagne-500/25 rounded-xl px-3 py-1.5 text-xs font-mono text-champagne-200 focus:outline-none"
+                  >
+                    <option value="All">All Categories ({services.length})</option>
+                    {[...new Set(services.map(s => s.category).filter(Boolean))].map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </div>
+
                 <div className="max-h-48 overflow-y-auto rounded-2xl bg-espresso-950 border border-champagne-500/20 p-2 space-y-1.5">
-                  {services.map(srv => {
+                  {services
+                    .filter(srv => {
+                      const matchesCat = serviceCategoryFilter === 'All' || srv.category === serviceCategoryFilter;
+                      const q = serviceSearchQuery.trim().toLowerCase();
+                      const matchesSearch = !q || srv.name?.toLowerCase().includes(q) || srv.category?.toLowerCase().includes(q);
+                      return matchesCat && matchesSearch;
+                    })
+                    .map(srv => {
                     const isSelected = formData.serviceIds.includes(srv.id);
                     return (
                       <div
@@ -850,16 +900,21 @@ export default function SchedulerPage() {
                           />
                           <div>
                             <span className="text-xs font-medium block">{srv.name}</span>
-                            <span className="text-[10px] font-mono text-champagne-400/70">{srv.category} • {srv.durationMins} mins</span>
+                            <span className="text-[10px] font-mono text-champagne-400/70">{srv.category} • {srv.durationMins || 45} mins</span>
                           </div>
                         </div>
 
                         <span className="font-mono text-xs font-semibold text-warmIvory">
-                          ₹{srv.price.toLocaleString('en-IN')}
+                          ₹{Number(srv.price || 0).toLocaleString('en-IN')}
                         </span>
                       </div>
                     );
                   })}
+                  {services.length === 0 && (
+                    <p className="text-center py-4 text-xs font-mono text-champagne-400/70">
+                      No rate card services loaded yet.
+                    </p>
+                  )}
                 </div>
               </div>
 

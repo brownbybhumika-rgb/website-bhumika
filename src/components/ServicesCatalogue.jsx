@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { STUDIO_CONFIG } from '../config/studioConfig';
-import { Sparkles, Calendar, ArrowRight, ChevronDown, ChevronUp, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar, ArrowRight, ChevronDown, ChevronUp, ChevronLeft, ChevronRight } from 'lucide-react';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -47,7 +47,7 @@ function FloatingTariffCard({
 }) {
   const cardRef = useRef(null);
   const glareRef = useRef(null);
-  const [showRates, setShowRates] = useState(false);
+  const [showRates, setShowRates] = useState(true);
 
   // Specular glare is written straight to the DOM node: driving it through React
   // state re-rendered the entire card (and its backdrop-blur layers) on every
@@ -85,11 +85,13 @@ function FloatingTariffCard({
     >
       <div 
         ref={cardRef}
+        data-service-card="true"
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
         className="w-full max-w-lg lg:max-w-2xl relative will-change-transform"
+        style={{ touchAction: 'pinch-zoom' }}
       >
-        <div className="relative rounded-2xl sm:rounded-3xl p-6 sm:p-8 bg-espresso-950/85 backdrop-blur-2xl border border-champagne-500/40 shadow-[0_30px_70px_rgba(0,0,0,0.92)] hover:border-champagne-500/70 transition-all duration-300 overflow-hidden">
+        <div className="relative rounded-2xl sm:rounded-3xl p-5 sm:p-7 bg-espresso-950/85 backdrop-blur-2xl border border-champagne-500/40 shadow-[0_30px_70px_rgba(0,0,0,0.92)] hover:border-champagne-500/70 transition-all duration-300 overflow-hidden">
           
           {/* Specular Glare */}
           <div 
@@ -166,8 +168,9 @@ function FloatingTariffCard({
           </div>
 
           {/* Expand Full Rates Accordion */}
-          <div className="mt-3.5 pt-2.5 border-t border-champagne-500/10">
+          <div className="mt-3 pt-2.5 border-t border-champagne-500/10">
             <button
+              type="button"
               onClick={() => setShowRates(!showRates)}
               className="text-[10px] font-mono uppercase tracking-widest text-champagne-400 hover:text-champagne-200 transition-colors flex items-center space-x-1"
             >
@@ -176,7 +179,7 @@ function FloatingTariffCard({
             </button>
 
             {showRates && (
-              <div className="mt-2.5 space-y-1.5 max-h-36 sm:max-h-44 overflow-y-auto pr-1">
+              <div className="mt-2 space-y-1.5 max-h-28 sm:max-h-36 overflow-y-auto pr-1">
                 {service.services.map((sub, idx) => (
                   <div 
                     key={idx}
@@ -319,10 +322,6 @@ export default function ServicesCatalogue({ onSelectService }) {
    */
   const setSectionLocked = useCallback((locked) => {
     isServicesActiveRef.current = locked;
-    const container = containerRef.current;
-    if (!container) return;
-    container.style.touchAction = locked ? 'pinch-zoom' : '';
-    container.style.overscrollBehavior = locked ? 'contain' : '';
   }, []);
 
   // Sync activeStepRef with activeStep state
@@ -623,62 +622,6 @@ export default function ServicesCatalogue({ onSelectService }) {
     }
   }, [total, transitionToStep, exitToNextSection, exitToPrevSection]);
 
-  // Window scroll guard: prevent half-and-half drift while inside the state machine.
-  //
-  // This must never correct *during* an ongoing scroll. Changing touch-action
-  // cannot stop a composited scroll that the browser has already started, so a
-  // finger that crosses into the section keeps feeding deltas while the guard
-  // yanks the page back — measured on a touch device as the viewport bouncing
-  // 844 <-> 878 every ~25ms, which is exactly the judder seen on a real phone.
-  // Instead: wait for the scroll to go quiet (and for the finger to lift), then
-  // settle the viewport once.
-  useEffect(() => {
-    let idleTimer = null;
-    let isPointerDown = false;
-
-    const settle = () => {
-      idleTimer = null;
-      const container = containerRef.current;
-      if (!container || !isServicesActiveRef.current || isExitingRef.current) return;
-      if (isPointerDown) return; // still mid-gesture; the lift will reschedule
-
-      const targetY = container.offsetTop;
-      const drift = Math.abs(window.scrollY - targetY);
-      if (drift <= 2) return;
-
-      // A fast fling can carry the viewport several hundred px past the lock
-      // before it stops; yanking that back instantly reads as a jolt. Glide the
-      // big corrections, snap the small ones (which are invisible anyway).
-      window.scrollTo({ top: targetY, behavior: drift > 80 ? 'smooth' : 'instant' });
-    };
-
-    const schedule = () => {
-      if (idleTimer) clearTimeout(idleTimer);
-      idleTimer = setTimeout(settle, 120);
-    };
-
-    const onScroll = () => {
-      if (!isServicesActiveRef.current || isExitingRef.current) return;
-      schedule();
-    };
-
-    const onPointerDown = () => { isPointerDown = true; };
-    const onPointerUp = () => { isPointerDown = false; schedule(); };
-
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('touchstart', onPointerDown, { passive: true });
-    window.addEventListener('touchend', onPointerUp, { passive: true });
-    window.addEventListener('touchcancel', onPointerUp, { passive: true });
-
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('touchstart', onPointerDown);
-      window.removeEventListener('touchend', onPointerUp);
-      window.removeEventListener('touchcancel', onPointerUp);
-      if (idleTimer) clearTimeout(idleTimer);
-    };
-  }, []);
-
   // Listen for unlock events from external navigation (navbar / booking modal)
   useEffect(() => {
     const handleUnlock = () => {
@@ -686,16 +629,6 @@ export default function ServicesCatalogue({ onSelectService }) {
       isExitingRef.current = true;
       setTimeout(() => {
         isExitingRef.current = false;
-        // If the navigation actually landed on this section, take the lock back —
-        // otherwise the section stays permanently unlocked and scrolls to a
-        // half-and-half view.
-        const container = containerRef.current;
-        if (!container) return;
-        const rect = container.getBoundingClientRect();
-        if (rect.top <= 60 && rect.top > -rect.height * 0.5) {
-          setSectionLocked(true);
-          window.scrollTo({ top: container.offsetTop, behavior: 'instant' });
-        }
       }, 1000);
     };
 
@@ -707,43 +640,34 @@ export default function ServicesCatalogue({ onSelectService }) {
     };
   }, [setSectionLocked]);
 
-  // ScrollTrigger: Detect when Services section enters viewport & activate state machine
+  // ScrollTrigger: Reset to Service 01 when entering section without locking page scroll
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     ScrollTrigger.refresh();
 
-    const lockToServices = () => {
-      if (isExitingRef.current) return;
-      setSectionLocked(true);
-      window.scrollTo({ top: container.offsetTop, behavior: 'instant' });
-    };
-
     const trigger = ScrollTrigger.create({
       trigger: container,
-      start: "top top+=60",
-      end: "bottom top",
-      // Every arrival rewinds to Service 01. The opening scrub plays only on the
-      // very first visit of the page load: on a return visit the reel is parked
-      // on a later scene, so animating would seek backwards to 0 and then scrub
-      // forward again — back-to-back decodes that stutter. Returns snap instead.
+      start: "top top+=120",
+      end: "bottom top+=120",
       onEnter: () => {
-        lockToServices();
-        hasEnteredRef.current = true;
-        const playIntro = !hasPlayedIntroRef.current;
-        hasPlayedIntroRef.current = true;
-        resetToStart(playIntro);
+        setSectionLocked(true);
+        if (!hasEnteredRef.current) {
+          hasEnteredRef.current = true;
+          const playIntro = !hasPlayedIntroRef.current;
+          hasPlayedIntroRef.current = true;
+          resetToStart(playIntro);
+        }
       },
       onEnterBack: () => {
-        lockToServices();
-        hasEnteredRef.current = true;
-        hasPlayedIntroRef.current = true;
-        resetToStart(false);
+        setSectionLocked(true);
+        if (!hasEnteredRef.current) {
+          hasEnteredRef.current = true;
+          hasPlayedIntroRef.current = true;
+          resetToStart(false);
+        }
       },
-      // Releasing the lock on the way out keeps the scroll guard from yanking the
-      // viewport back when the user leaves by scrollbar, keyboard or anchor link.
-      // hasEntered is cleared so the next arrival is treated as a fresh visit.
       onLeave: () => {
         setSectionLocked(false);
         hasEnteredRef.current = false;
@@ -754,10 +678,9 @@ export default function ServicesCatalogue({ onSelectService }) {
       }
     });
 
-    // Initial check: if already at or inside section on mount
     const rect = container.getBoundingClientRect();
-    if (rect.top <= 60 && rect.bottom >= window.innerHeight * 0.5) {
-      lockToServices();
+    if (rect.top <= 120 && rect.bottom >= window.innerHeight * 0.4) {
+      setSectionLocked(true);
       if (!hasEnteredRef.current) {
         hasEnteredRef.current = true;
         hasPlayedIntroRef.current = true;
@@ -774,55 +697,70 @@ export default function ServicesCatalogue({ onSelectService }) {
     };
   }, [total, resetToStart, setSectionLocked]);
 
-  // Native Gesture Interceptor: Wheel, Mobile Touch-Swipe & Keyboard Navigation
+  // Native Gesture Interceptor: Only step cards when scrolling/swiping ON the card;
+  // scrolling outside the card scrolls the page normally so visitors can skip anytime.
   useEffect(() => {
-    // Strict wheel preventDefault to lock native scrolling while inside state machine
+    const isCardTarget = (target) =>
+      Boolean(target && target.closest && target.closest('[data-service-card="true"]'));
+
+    const isSectionCenteredInView = () => {
+      const container = containerRef.current;
+      if (!container) return false;
+      const rect = container.getBoundingClientRect();
+      return rect.top < window.innerHeight * 0.7 && rect.bottom > window.innerHeight * 0.3;
+    };
+
     const onWheel = (e) => {
-      if (isServicesActiveRef.current && !isExitingRef.current) {
-        // Let user scroll inside rates accordion popup if open
-        if (e.target && e.target.closest && e.target.closest('.overflow-y-auto')) {
-          return;
-        }
+      if (isExitingRef.current || !isSectionCenteredInView()) return;
+      if (!isCardTarget(e.target)) return; // Outside card: allow normal page scroll
 
-        if (e.cancelable) e.preventDefault();
+      // Let user scroll inside expanded rates accordion if it actually overflows
+      const scrollableRates = e.target && e.target.closest ? e.target.closest('.overflow-y-auto') : null;
+      if (scrollableRates && scrollableRates.scrollHeight > scrollableRates.clientHeight + 2) {
+        return;
+      }
 
-        if (Math.abs(e.deltaY) > 8) {
-          if (e.deltaY > 0) {
-            handleGesture('down');
-          } else {
-            handleGesture('up');
-          }
-        }
+      const current = activeStepRef.current;
+      const isScrollingDown = e.deltaY > 0;
+      const isScrollingUp = e.deltaY < 0;
+
+      // At the first/last card boundary, let native page scroll exit smoothly
+      if ((current === 0 && isScrollingUp) || (current === total - 1 && isScrollingDown)) {
+        return;
+      }
+
+      if (e.cancelable) e.preventDefault();
+
+      if (Math.abs(e.deltaY) > 8) {
+        handleGesture(isScrollingDown ? 'down' : 'up');
       }
     };
 
-    // Mobile vertical touch-swipe (step on a > 35px flick).
-    //
-    // While the lock is held the section declares touch-action: pinch-zoom, so
-    // the browser never pans it and these events stay cancelable. That also
-    // means the rates accordion cannot scroll natively any more (touch-action is
-    // resolved up the whole hit-test chain), so its scrolling is driven here.
     let touchStartY = 0;
     let touchPrevY = 0;
     let isTouchActive = false;
     let scrollerEl = null;
 
     const onTouchStart = (e) => {
-      if (!isServicesActiveRef.current || isExitingRef.current) return;
+      if (isExitingRef.current || !isSectionCenteredInView()) return;
+      if (!isCardTarget(e.target)) return; // Outside card: allow normal page swipe
+
       touchStartY = e.touches[0].clientY;
       touchPrevY = touchStartY;
       isTouchActive = true;
-      scrollerEl = e.target && e.target.closest
+      const candidateScroller = e.target && e.target.closest
         ? e.target.closest('.overflow-y-auto')
+        : null;
+      scrollerEl = candidateScroller && candidateScroller.scrollHeight > candidateScroller.clientHeight + 2
+        ? candidateScroller
         : null;
     };
 
     const onTouchMove = (e) => {
-      if (!isServicesActiveRef.current || !isTouchActive || isExitingRef.current) return;
+      if (!isTouchActive || isExitingRef.current) return;
 
       const currentY = e.touches[0].clientY;
 
-      // Finger started inside the open rates list: pan that list instead of stepping.
       if (scrollerEl) {
         scrollerEl.scrollTop += touchPrevY - currentY;
         touchPrevY = currentY;
@@ -837,10 +775,9 @@ export default function ServicesCatalogue({ onSelectService }) {
     };
 
     const onTouchEnd = (e) => {
-      if (!isServicesActiveRef.current || !isTouchActive || isExitingRef.current) return;
+      if (!isTouchActive || isExitingRef.current) return;
       isTouchActive = false;
 
-      // A swipe that was panning the rates list must not also change service.
       if (scrollerEl) {
         scrollerEl = null;
         return;
@@ -850,15 +787,10 @@ export default function ServicesCatalogue({ onSelectService }) {
       const deltaY = endY - touchStartY;
 
       if (Math.abs(deltaY) >= 35) {
-        if (deltaY < 0) {
-          handleGesture('down');
-        } else {
-          handleGesture('up');
-        }
+        handleGesture(deltaY < 0 ? 'down' : 'up');
       }
     };
 
-    // Keyboard navigation (Arrow keys / PageUp / PageDown)
     const onKeyDown = (e) => {
       if (!isServicesActiveRef.current || isExitingRef.current) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
@@ -883,7 +815,7 @@ export default function ServicesCatalogue({ onSelectService }) {
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [handleGesture]);
+  }, [handleGesture, total]);
 
   const handleScrollToPricing = () => {
     setSectionLocked(false);
@@ -942,18 +874,15 @@ export default function ServicesCatalogue({ onSelectService }) {
         <div className="max-w-6xl mx-auto w-full relative z-20">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-champagne-500/20 pb-3">
             <div>
-              <div className="flex items-center space-x-2 text-champagne-400 font-mono text-[10px] sm:text-xs uppercase tracking-[0.3em] mb-1">
-                <Sparkles className="w-3 h-3 text-champagne-500" />
-                <span>SALON ATELIER REPERTOIRE • PUNE</span>
-              </div>
               <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-light tracking-tight text-champagne-50 leading-tight drop-shadow-md">
                 Salon <span className="italic font-normal gold-text-gradient">Highlights</span>
               </h2>
             </div>
 
-            {/* Stepper Controls */}
-            <div className="flex items-center space-x-1.5">
+            {/* Stepper Controls + Skip */}
+            <div className="flex items-center space-x-2">
               <button
+                type="button"
                 onClick={() => handleGesture('up')}
                 disabled={activeStep === 0}
                 aria-label="Previous service"
@@ -967,6 +896,7 @@ export default function ServicesCatalogue({ onSelectService }) {
               </button>
 
               <button
+                type="button"
                 onClick={() => handleGesture('down')}
                 disabled={activeStep === total - 1}
                 aria-label="Next service"
@@ -977,6 +907,15 @@ export default function ServicesCatalogue({ onSelectService }) {
                 }`}
               >
                 <ChevronRight className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={exitToNextSection}
+                className="px-3.5 py-2 rounded-full border border-champagne-500/35 bg-espresso-950/70 hover:bg-champagne-500/15 hover:border-champagne-400 text-champagne-200 text-[10px] font-mono uppercase tracking-[0.2em] flex items-center space-x-1 transition-all"
+              >
+                <span>Skip</span>
+                <ChevronDown className="w-3.5 h-3.5 text-champagne-400" />
               </button>
             </div>
 
@@ -1026,7 +965,7 @@ export default function ServicesCatalogue({ onSelectService }) {
                 />
               ))}
               <span className="font-mono text-[10px] text-champagne-300/80 ml-2 hidden sm:inline">
-                {clubbedServices[activeStep]?.title} • Scroll to traverse atelier film
+                {clubbedServices[activeStep]?.title} • Scroll on card to explore
               </span>
             </div>
 

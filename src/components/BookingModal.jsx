@@ -6,8 +6,16 @@ import confetti from 'canvas-confetti';
 
 const getTodayLocal = () => new Date().toLocaleDateString('en-CA');
 
-export default function BookingModal({ isOpen, onClose, preselectedService }) {
-  const { business, bookingServices } = STUDIO_CONFIG;
+const inferGenderFromService = (serviceName, categoryName) => {
+  const combined = `${serviceName || ''} ${categoryName || ''}`.toLowerCase();
+  if (/\b(male|men|men's|beard|shaving|moustache|barber|grooming)\b/.test(combined)) {
+    return 'male';
+  }
+  return 'female';
+};
+
+export default function BookingModal({ isOpen, onClose, preselectedService, preselectedCategory }) {
+  const { business, bookingServices, bookingServicesByGender } = STUDIO_CONFIG;
   const dialogRef = useRef(null);
   const pressedOutsideRef = useRef(false);
   const nameInputRef = useRef(null);
@@ -16,6 +24,8 @@ export default function BookingModal({ isOpen, onClose, preselectedService }) {
   const headingId = useId();
   const nameId = useId();
   const phoneId = useId();
+  const femaleRadioId = useId();
+  const maleRadioId = useId();
   const serviceId = useId();
   const dateId = useId();
   const timeId = useId();
@@ -27,6 +37,7 @@ export default function BookingModal({ isOpen, onClose, preselectedService }) {
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
+    gender: 'female',
     service: '',
     date: todayLocal,
     time: '11:00 AM',
@@ -39,16 +50,23 @@ export default function BookingModal({ isOpen, onClose, preselectedService }) {
   const [bookingResult, setBookingResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const availableServices =
+    bookingServicesByGender?.[formData.gender] || bookingServices;
+
   useEffect(() => {
+    const initialGender = inferGenderFromService(preselectedService, preselectedCategory);
+    const listForGender = bookingServicesByGender?.[initialGender] || bookingServices;
+
     setFormData((prev) => ({
       ...prev,
-      service: preselectedService || bookingServices[0] || 'Female Haircut (Creative Director Bhumika) - ₹1,500',
+      gender: initialGender,
+      service: preselectedService || listForGender[0] || 'Female Haircut (Creative Director Bhumika) - ₹1,500',
       date: prev.date || getTodayLocal()
     }));
     setSubmitted(false);
     setBookingResult(null);
     setErrorMsg('');
-  }, [preselectedService, isOpen, bookingServices]);
+  }, [preselectedService, preselectedCategory, isOpen, bookingServices, bookingServicesByGender]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -83,6 +101,16 @@ export default function BookingModal({ isOpen, onClose, preselectedService }) {
     pressedOutsideRef.current = false;
   };
 
+  const handleGenderChange = (nextGender) => {
+    const nextList = bookingServicesByGender?.[nextGender] || bookingServices;
+    setFormData((prev) => ({
+      ...prev,
+      gender: nextGender,
+      service: nextList.includes(prev.service) ? prev.service : (nextList[0] || '')
+    }));
+    if (errorMsg) setErrorMsg('');
+  };
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -108,7 +136,6 @@ export default function BookingModal({ isOpen, onClose, preselectedService }) {
       return;
     }
 
-    // Honeypot triggered: silently complete without writing to DB
     if (formData.website) {
       setSubmitted(true);
       return;
@@ -123,13 +150,20 @@ export default function BookingModal({ isOpen, onClose, preselectedService }) {
     setErrorMsg('');
 
     try {
+      const formattedNotes = [
+        `Category: ${formData.gender === 'male' ? 'Male' : 'Female'}`,
+        formData.notes.trim()
+      ]
+        .filter(Boolean)
+        .join(' • ');
+
       const { data, error } = await supabase.rpc('create_website_booking', {
         p_client_name: trimmedName,
         p_client_phone: formData.phone.trim(),
         p_service_name: formData.service,
         p_preferred_date: formData.date || getTodayLocal(),
         p_preferred_time: formData.time,
-        p_notes: formData.notes.trim() || null
+        p_notes: formattedNotes
       });
 
       if (error) {
@@ -155,7 +189,7 @@ export default function BookingModal({ isOpen, onClose, preselectedService }) {
   };
 
   const optionalWaUrl = `https://wa.me/${business.contact.whatsapp.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
-    `Hello Brown by Bhumika, I just submitted booking ${bookingResult?.appointmentNumber || ''} for ${formData.service} on ${bookingResult?.date || formData.date || 'my preferred date'} at ${bookingResult?.startTime || formData.time}.`
+    `Hello Brown by Bhumika, I just submitted booking ${bookingResult?.appointmentNumber || ''} (${formData.gender}) for ${formData.service} on ${bookingResult?.date || formData.date || 'my preferred date'} at ${bookingResult?.startTime || formData.time}.`
   )}`;
 
   return (
@@ -276,10 +310,58 @@ export default function BookingModal({ isOpen, onClose, preselectedService }) {
                 </div>
               </div>
 
+              {/* Gender Selection (Filters Service List) */}
+              <fieldset>
+                <legend className="block text-[11px] font-mono uppercase tracking-wider text-champagne-300 mb-1.5">
+                  Service Category *
+                </legend>
+                <div className="grid grid-cols-2 gap-3">
+                  <label
+                    htmlFor={femaleRadioId}
+                    className={`min-h-[48px] px-4 py-2.5 rounded-xl border font-mono text-xs uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer transition-all ${
+                      formData.gender === 'female'
+                        ? 'bg-champagne-500/20 border-champagne-400 text-warmIvory shadow-sm shadow-champagne-500/20'
+                        : 'glass-panel border-champagne-500/25 text-champagne-300/80 hover:border-champagne-500/50'
+                    }`}
+                  >
+                    <input
+                      id={femaleRadioId}
+                      type="radio"
+                      name="gender"
+                      value="female"
+                      checked={formData.gender === 'female'}
+                      onChange={() => handleGenderChange('female')}
+                      className="accent-champagne-400 w-4 h-4"
+                    />
+                    <span>Female</span>
+                  </label>
+
+                  <label
+                    htmlFor={maleRadioId}
+                    className={`min-h-[48px] px-4 py-2.5 rounded-xl border font-mono text-xs uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer transition-all ${
+                      formData.gender === 'male'
+                        ? 'bg-champagne-500/20 border-champagne-400 text-warmIvory shadow-sm shadow-champagne-500/20'
+                        : 'glass-panel border-champagne-500/25 text-champagne-300/80 hover:border-champagne-500/50'
+                    }`}
+                  >
+                    <input
+                      id={maleRadioId}
+                      type="radio"
+                      name="gender"
+                      value="male"
+                      checked={formData.gender === 'male'}
+                      onChange={() => handleGenderChange('male')}
+                      className="accent-champagne-400 w-4 h-4"
+                    />
+                    <span>Male</span>
+                  </label>
+                </div>
+              </fieldset>
+
               {/* Service Selection */}
               <div>
                 <label htmlFor={serviceId} className="block text-[11px] font-mono uppercase tracking-wider text-champagne-300 mb-1.5">
-                  Selected Service / Experience
+                  Selected Service ({formData.gender === 'male' ? 'Men' : 'Ladies'})
                 </label>
                 <select
                   id={serviceId}
@@ -288,10 +370,10 @@ export default function BookingModal({ isOpen, onClose, preselectedService }) {
                   onChange={handleChange}
                   className="w-full min-h-[48px] px-4 py-2.5 rounded-xl glass-panel text-base sm:text-sm text-champagne-100 border border-champagne-500/30 focus:outline-none focus:border-champagne-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-champagne-400 transition-colors bg-espresso-950"
                 >
-                  {formData.service && !bookingServices.includes(formData.service) && (
+                  {formData.service && !availableServices.includes(formData.service) && (
                     <option value={formData.service}>{formData.service}</option>
                   )}
-                  {bookingServices.map((srv, idx) => (
+                  {availableServices.map((srv, idx) => (
                     <option key={idx} value={srv}>{srv}</option>
                   ))}
                 </select>
@@ -396,6 +478,7 @@ export default function BookingModal({ isOpen, onClose, preselectedService }) {
               {bookingResult?.appointmentNumber && (
                 <p><span className="text-champagne-500">Booking Ref:</span> <strong className="text-warmIvory">{bookingResult.appointmentNumber}</strong></p>
               )}
+              <p><span className="text-champagne-500">Category:</span> {formData.gender === 'male' ? 'Male' : 'Female'}</p>
               <p><span className="text-champagne-500">Service:</span> {formData.service}</p>
               <p><span className="text-champagne-500">Date:</span> {bookingResult?.date || formData.date}</p>
               <p><span className="text-champagne-500">Time:</span> {bookingResult?.startTime || formData.time}</p>

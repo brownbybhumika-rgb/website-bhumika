@@ -58,6 +58,64 @@ export default function BillingPage() {
     splitCash: 0,
     splitUpi: 0
   });
+  const [clientLookupQuery, setClientLookupQuery] = useState('');
+
+  // Match scheduled booking services (supports both serviceIds and website booking serviceNames)
+  const loadAppointmentIntoPOS = (apt) => {
+    if (!apt) return;
+
+    const matchedById = services.filter(s => apt.serviceIds?.includes(s.id));
+    const items = matchedById.map((s, idx) => ({
+      id: `item-${Date.now()}-${idx}-${s.id}`,
+      type: 'service',
+      itemId: s.id,
+      name: s.name,
+      quantity: 1,
+      unitPrice: Number(s.price || 0),
+      totalPrice: Number(s.price || 0)
+    }));
+
+    if (items.length === 0 && apt.serviceNames?.length > 0) {
+      apt.serviceNames.forEach((rawName, idx) => {
+        const cleanName = String(rawName).replace(/\s*-\s*₹[\d,]+.*$/, '').trim().toLowerCase();
+        const matchedByName = services.find(s =>
+          s.name?.toLowerCase() === cleanName || cleanName.includes(s.name?.toLowerCase())
+        );
+        if (matchedByName) {
+          items.push({
+            id: `item-${Date.now()}-${idx}-${matchedByName.id}`,
+            type: 'service',
+            itemId: matchedByName.id,
+            name: matchedByName.name,
+            quantity: 1,
+            unitPrice: Number(matchedByName.price || 0),
+            totalPrice: Number(matchedByName.price || 0)
+          });
+        } else {
+          const fallbackPrice = apt.serviceNames.length === 1 ? Number(apt.totalEstimatedAmount || 0) : 0;
+          items.push({
+            id: `item-${Date.now()}-${idx}-custom`,
+            type: 'service',
+            itemId: null,
+            name: rawName,
+            quantity: 1,
+            unitPrice: fallbackPrice,
+            totalPrice: fallbackPrice
+          });
+        }
+      });
+    }
+
+    setPosData(prev => ({
+      ...prev,
+      appointmentId: apt.id,
+      clientName: apt.clientName || '',
+      clientPhone: apt.clientPhone || '',
+      staffId: apt.staffId || prev.staffId || staff[0]?.id || '',
+      items: items.length > 0 ? items : prev.items
+    }));
+    setClientLookupQuery('');
+  };
 
   // Printable Receipt Modal
   const [viewInvoice, setViewInvoice] = useState(null);
@@ -66,7 +124,7 @@ export default function BillingPage() {
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
   const [newServiceForm, setNewServiceForm] = useState({
     name: '',
-    category: 'Hair Architecture',
+    category: 'Haircut & Styling',
     subcategory: 'Styling',
     durationMins: 45,
     price: 1500,
@@ -84,26 +142,7 @@ export default function BillingPage() {
       if (aptId) {
         const apt = appointments.find(a => a.id === aptId);
         if (apt) {
-          // Pre-load items from appointment services
-          const matchedServices = services.filter(s => apt.serviceIds?.includes(s.id));
-          const items = matchedServices.map(s => ({
-            id: `item-${Date.now()}-${s.id}`,
-            type: 'service',
-            itemId: s.id,
-            name: s.name,
-            quantity: 1,
-            unitPrice: s.price,
-            totalPrice: s.price
-          }));
-
-          setPosData(prev => ({
-            ...prev,
-            appointmentId: apt.id,
-            clientName: apt.clientName,
-            clientPhone: apt.clientPhone,
-            staffId: apt.staffId || prev.staffId,
-            items: items.length > 0 ? items : prev.items
-          }));
+          loadAppointmentIntoPOS(apt);
         }
       }
       setSearchParams({});
@@ -172,7 +211,7 @@ export default function BillingPage() {
     }));
   };
 
-  const handleCheckout = (e) => {
+  const handleCheckout = async (e) => {
     e.preventDefault();
     if (!posData.clientName || !posData.clientPhone) {
       alert('Please enter guest name and phone number');
@@ -183,7 +222,7 @@ export default function BillingPage() {
       return;
     }
 
-    const newInv = createInvoice({
+    const newInv = await createInvoice({
       appointmentId: posData.appointmentId,
       clientName: posData.clientName,
       clientPhone: posData.clientPhone,
@@ -236,16 +275,11 @@ export default function BillingPage() {
     });
   };
 
-  const categories = [
-    'All',
-    'Hair Architecture',
-    'Color Laboratory',
-    'Hair Healing',
-    'Skin & Aesthetics',
-    'Nail Couture',
-    'Bespoke Bridal',
-    'Men Grooming'
-  ];
+  const categories = ['All', ...new Set(services.map(s => s.category).filter(Boolean))];
+  const billableAppointments = appointments.filter(
+    a => a.status !== 'cancelled' && a.status !== 'completed'
+  );
+  const linkedAppointment = appointments.find(a => a.id === posData.appointmentId);
 
   const filteredServices = services.filter(srv => {
     const matchesCat = selectedCategory === 'All' || srv.category === selectedCategory;
@@ -416,7 +450,7 @@ export default function BillingPage() {
           </div>
 
           {/* Right Column: Active Bill & Checkout Station */}
-          <div className="lg:col-span-5 bg-espresso-900/95 rounded-3xl border border-champagne-500/30 p-5 shadow-2xl flex flex-col justify-between h-[750px]">
+          <div className="lg:col-span-5 bg-espresso-900/95 rounded-3xl border border-champagne-500/30 p-5 shadow-2xl flex flex-col justify-between min-h-[750px]">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-champagne-500/20">
                 <div className="flex items-center space-x-2">
@@ -426,6 +460,86 @@ export default function BillingPage() {
                 <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                   Live POS
                 </span>
+              </div>
+
+              {/* Load from Scheduled Booking / Client */}
+              <div className="mt-3 space-y-2 bg-espresso-950/60 p-3 rounded-2xl border border-champagne-500/15">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[9px] font-mono uppercase tracking-wider text-champagne-400">
+                    Load Scheduled Booking
+                  </label>
+                  {linkedAppointment && (
+                    <button
+                      type="button"
+                      onClick={() => setPosData(prev => ({ ...prev, appointmentId: null }))}
+                      className="text-[10px] font-mono text-emerald-300 hover:text-champagne-200 underline"
+                    >
+                      Linked: {linkedAppointment.appointmentNumber} (Unlink)
+                    </button>
+                  )}
+                </div>
+
+                <select
+                  value={posData.appointmentId || ''}
+                  onChange={(e) => {
+                    const selected = billableAppointments.find(a => a.id === e.target.value);
+                    if (selected) loadAppointmentIntoPOS(selected);
+                  }}
+                  className="w-full bg-espresso-900 border border-champagne-500/25 rounded-xl px-3 py-2 text-xs font-mono text-champagne-100 focus:outline-none focus:border-champagne-400"
+                >
+                  <option value="">
+                    {billableAppointments.length > 0
+                      ? `Select booking to invoice (${billableAppointments.length} open)...`
+                      : 'No open bookings in scheduler'}
+                  </option>
+                  {billableAppointments.map(apt => (
+                    <option key={apt.id} value={apt.id}>
+                      {apt.date} {apt.startTime} • {apt.clientName} ({(apt.serviceNames || [])[0] || 'Session'}) [{apt.status}]
+                    </option>
+                  ))}
+                </select>
+
+                {/* Registered Client Search */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-champagne-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Or search registered client by name / phone..."
+                    value={clientLookupQuery}
+                    onChange={(e) => setClientLookupQuery(e.target.value)}
+                    className="w-full bg-espresso-900/70 border border-champagne-500/20 rounded-xl pl-8 pr-3 py-1.5 text-xs text-champagne-100 placeholder-champagne-600 focus:outline-none"
+                  />
+                </div>
+
+                {clientLookupQuery.trim() && (
+                  <div className="max-h-28 overflow-y-auto rounded-xl bg-espresso-900 border border-champagne-500/20 p-1 divide-y divide-champagne-500/10">
+                    {clients
+                      .filter(c =>
+                        c.fullName?.toLowerCase().includes(clientLookupQuery.toLowerCase()) ||
+                        c.phone?.includes(clientLookupQuery)
+                      )
+                      .slice(0, 8)
+                      .map(c => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setPosData(prev => ({
+                              ...prev,
+                              appointmentId: null,
+                              clientName: c.fullName,
+                              clientPhone: c.phone
+                            }));
+                            setClientLookupQuery('');
+                          }}
+                          className="w-full p-2 hover:bg-espresso-800 rounded-lg text-left flex items-center justify-between text-xs"
+                        >
+                          <span className="text-warmIvory">{c.fullName}</span>
+                          <span className="text-champagne-400 font-mono text-[10px]">{c.phone}</span>
+                        </button>
+                      ))}
+                  </div>
+                )}
               </div>
 
               {/* Guest Details Input */}
