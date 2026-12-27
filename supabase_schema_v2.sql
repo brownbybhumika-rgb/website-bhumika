@@ -388,6 +388,160 @@ CREATE POLICY "Staff can manage client packages" ON public.client_packages
 CREATE POLICY "Staff can manage leads" ON public.leads_enquiries
   FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
+-- Public website booking RPC (called by anon landing-page visitors;
+-- validates inputs, creates/links client without exposing PII, and inserts
+-- a 'pending' appointment from source='website').
+CREATE OR REPLACE FUNCTION public.create_website_booking(
+  p_client_name TEXT,
+  p_client_phone TEXT,
+  p_service_name TEXT,
+  p_preferred_date DATE DEFAULT NULL,
+  p_preferred_time TEXT DEFAULT '11:00 AM',
+  p_notes TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_name TEXT := left(trim(coalesce(p_client_name, '')), 120);
+  v_raw_phone TEXT := left(trim(coalesce(p_client_phone, '')), 30);
+  v_digits TEXT := regexp_replace(v_raw_phone, '[^0-9]', '', 'g');
+  v_last10 TEXT;
+  v_formatted_phone TEXT;
+  v_service TEXT := left(trim(coalesce(p_service_name, '')), 200);
+  v_notes TEXT := nullif(left(trim(coalesce(p_notes, '')), 1000), '');
+  v_today DATE := (now() AT TIME ZONE 'Asia/Kolkata')::date;
+  v_date DATE := coalesce(p_preferred_date, v_today);
+  v_time_str TEXT := upper(trim(coalesce(p_preferred_time, '11:00 AM')));
+  v_start_time TIME;
+  v_end_time TIME;
+  v_client_id UUID;
+  v_staff_id UUID;
+  v_staff_name TEXT;
+  v_est_amount NUMERIC(10,2) := 0.00;
+  v_price_match TEXT[];
+  v_apt_id UUID;
+  v_apt_number TEXT;
+BEGIN
+  IF length(v_name) < 2 THEN
+    RAISE EXCEPTION 'Please provide a valid full name.';
+  END IF;
+
+  IF length(v_digits) < 8 OR length(v_digits) > 15 THEN
+    RAISE EXCEPTION 'Please provide a valid contact phone number.';
+  END IF;
+
+  IF length(v_service) < 2 THEN
+    RAISE EXCEPTION 'Please select a service.';
+  END IF;
+
+  IF v_date < (v_today - 1) THEN
+    v_date := v_today;
+  END IF;
+
+  BEGIN
+    IF v_time_str ~ '^\d{1,2}:\d{2}\s*(AM|PM)$' THEN
+      v_start_time := to_timestamp(v_time_str, 'HH12:MI AM')::time;
+    ELSIF v_time_str ~ '^\d{1,2}:\d{2}(:\d{2})?$' THEN
+      v_start_time := v_time_str::time;
+    ELSE
+      v_start_time := '11:00:00'::time;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    v_start_time := '11:00:00'::time;
+  END;
+
+  v_end_time := (v_start_time + interval '60 minutes')::time;
+
+  v_price_match := regexp_match(v_service, '₹\s*([0-9,]+)');
+  IF v_price_match IS NOT NULL AND array_length(v_price_match, 1) >= 1 THEN
+    v_est_amount := replace(v_price_match[1], ',', '')::numeric(10,2);
+  END IF;
+
+  v_last10 := right(v_digits, 10);
+  v_formatted_phone := CASE
+    WHEN length(v_digits) = 10 THEN '+91 ' || v_digits
+    WHEN length(v_digits) = 12 AND left(v_digits, 2) = '91' THEN '+91 ' || right(v_digits, 10)
+    ELSE v_raw_phone
+  END;
+
+  SELECT id INTO v_client_id
+  FROM public.clients
+  WHERE right(regexp_replace(phone, '[^0-9]', '', 'g'), 10) = v_last10
+  ORDER BY created_at ASC
+  LIMIT 1;
+
+  IF v_client_id IS NULL THEN
+    INSERT INTO public.clients (full_name, phone, notes, tags)
+    VALUES (
+      v_name,
+      v_formatted_phone,
+      'Created via Website Booking Form',
+      ARRAY['Website Booking']::TEXT[]
+    )
+    RETURNING id INTO v_client_id;
+  END IF;
+
+  SELECT id, full_name INTO v_staff_id, v_staff_name
+  FROM public.profiles
+  WHERE is_active = true
+  ORDER BY (CASE WHEN role = 'admin' THEN 0 ELSE 1 END), created_at ASC
+  LIMIT 1;
+
+  v_apt_number := 'BHM-' || to_char(v_today, 'YYMM') || '-' ||
+                  upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 4));
+
+  INSERT INTO public.appointments (
+    appointment_number,
+    client_id,
+    client_name,
+    client_phone,
+    staff_id,
+    staff_name,
+    date,
+    start_time,
+    end_time,
+    duration_mins,
+    service_names,
+    total_estimated_amount,
+    status,
+    source,
+    notes
+  )
+  VALUES (
+    v_apt_number,
+    v_client_id,
+    v_name,
+    v_formatted_phone,
+    v_staff_id,
+    coalesce(v_staff_name, 'Bhumika'),
+    v_date,
+    v_start_time,
+    v_end_time,
+    60,
+    ARRAY[v_service]::TEXT[],
+    v_est_amount,
+    'pending',
+    'website',
+    v_notes
+  )
+  RETURNING id INTO v_apt_id;
+
+  RETURN jsonb_build_object(
+    'id', v_apt_id,
+    'appointmentNumber', v_apt_number,
+    'date', v_date,
+    'startTime', to_char(v_start_time, 'HH12:MI AM'),
+    'status', 'pending'
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_website_booking(TEXT, TEXT, TEXT, DATE, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_website_booking(TEXT, TEXT, TEXT, DATE, TEXT, TEXT) TO anon, authenticated;
+
 -- =====================================================================
 -- REALTIME (live scheduler / POS updates)
 -- =====================================================================

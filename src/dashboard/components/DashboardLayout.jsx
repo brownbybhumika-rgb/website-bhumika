@@ -53,8 +53,12 @@ export default function DashboardLayout() {
       name: 'Scheduler',
       path: '/dashboard/appointments',
       icon: Calendar,
-      badge: todayStats.appointmentsCount > 0 ? `${todayStats.appointmentsCount} Today` : null,
-      badgeColor: 'bg-champagne-500/20 text-champagne-300 border-champagne-500/30'
+      badge: todayStats.pendingWebsiteCount > 0
+        ? `${todayStats.pendingWebsiteCount} Pending`
+        : (todayStats.appointmentsCount > 0 ? `${todayStats.appointmentsCount} Today` : null),
+      badgeColor: todayStats.pendingWebsiteCount > 0
+        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+        : 'bg-champagne-500/20 text-champagne-300 border-champagne-500/30'
     },
     {
       name: 'Rate Card & POS',

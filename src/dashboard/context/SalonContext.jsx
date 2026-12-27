@@ -161,8 +161,8 @@ export function SalonProvider({ children }) {
           staffId: a.staff_id,
           staffName: a.staff_name,
           date: a.date,
-          startTime: a.start_time,
-          endTime: a.end_time,
+          startTime: a.start_time ? String(a.start_time).slice(0, 5) : '',
+          endTime: a.end_time ? String(a.end_time).slice(0, 5) : '',
           durationMins: a.duration_mins,
           serviceIds: a.service_ids,
           serviceNames: a.service_names,
@@ -924,9 +924,10 @@ export function SalonProvider({ children }) {
   // -------------------------------------------------------------
   // COMPUTED KPIS
   // -------------------------------------------------------------
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toLocaleDateString('en-CA');
   const todayAppointments = appointments.filter(a => a.date === todayStr);
   const activeInChair = todayAppointments.filter(a => a.status === 'in_chair');
+  const pendingWebsiteCount = appointments.filter(a => a.status === 'pending').length;
 
   const todayRevenue = invoices.reduce((sum, inv) => {
     const isToday = inv.createdAt?.startsWith(todayStr);
@@ -959,6 +960,7 @@ export function SalonProvider({ children }) {
       revenue: todayRevenue,
       appointmentsCount: todayAppointments.length,
       inChairCount: activeInChair.length,
+      pendingWebsiteCount,
       lowStockCount: lowStockItems.length,
       totalClients: clients.length,
       activeLeadsCount: leads.filter(l => l.stage !== 'converted' && l.stage !== 'lost').length,

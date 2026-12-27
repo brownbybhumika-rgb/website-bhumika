@@ -37,8 +37,9 @@ export default function DashboardHome() {
   } = useSalon();
   const navigate = useNavigate();
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toLocaleDateString('en-CA');
   const todayAppointments = appointments.filter(a => a.date === todayStr);
+  const pendingBookings = appointments.filter(a => a.status === 'pending');
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -262,6 +263,111 @@ export default function DashboardHome() {
         </div>
       </div>
 
+      {/* WEBSITE BOOKING REQUESTS (ALL DATES - PENDING CONFIRMATION) */}
+      {pendingBookings.length > 0 && (
+        <div className="bg-espresso-900/90 rounded-3xl border border-amber-500/40 p-6 shadow-xl">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center space-x-2.5">
+              <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300">
+                <Calendar className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="font-serif text-lg text-warmIvory">
+                  Website Booking Requests ({pendingBookings.length})
+                </h3>
+                <p className="text-[10px] font-mono text-amber-300/80">
+                  Booked online from brownbybhumika.com — awaiting slot confirmation
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => navigate('/dashboard/appointments')}
+              className="text-xs font-mono text-champagne-400 hover:text-champagne-200 flex items-center space-x-1"
+            >
+              <span>Open Scheduler</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="divide-y divide-champagne-500/10">
+            {pendingBookings.map((apt) => (
+              <div key={apt.id} className="py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex items-start space-x-3.5">
+                  <div className="w-24 text-center py-1.5 px-2 rounded-xl bg-espresso-950 border border-amber-500/30 font-mono text-xs">
+                    <span className="text-amber-300 font-semibold block">{apt.date}</span>
+                    <span className="text-[10px] text-champagne-300">{apt.startTime}</span>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center flex-wrap gap-2">
+                      <h4 className="text-sm font-medium text-warmIvory">{apt.clientName}</h4>
+                      <span className="text-[9px] font-mono uppercase px-2 py-0.5 rounded-full border bg-amber-500/20 text-amber-300 border-amber-500/30">
+                        Website Request
+                      </span>
+                      <span className="text-[10px] font-mono text-champagne-400">{apt.appointmentNumber}</span>
+                    </div>
+                    <p className="text-xs text-champagne-200/90 mt-0.5">
+                      {(apt.serviceNames || []).join(', ')}
+                    </p>
+                    <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-[10px] font-mono text-champagne-400/80 mt-1">
+                      <span>{apt.clientPhone}</span>
+                      {Number(apt.totalEstimatedAmount) > 0 && (
+                        <>
+                          <span>•</span>
+                          <span>Est: ₹{Number(apt.totalEstimatedAmount).toLocaleString('en-IN')}</span>
+                        </>
+                      )}
+                      {apt.notes && (
+                        <>
+                          <span>•</span>
+                          <span className="italic">"{apt.notes}"</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2 self-end md:self-center">
+                  <button
+                    onClick={() => updateAppointmentStatus(apt.id, 'confirmed')}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-mono transition-all flex items-center space-x-1"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Confirm Slot</span>
+                  </button>
+
+                  <button
+                    onClick={() => triggerWhatsAppMessage({
+                      phone: apt.clientPhone,
+                      clientName: apt.clientName,
+                      type: 'booking_confirmation',
+                      details: {
+                        date: apt.date,
+                        time: apt.startTime,
+                        services: (apt.serviceNames || []).join(', '),
+                        staffName: apt.staffName
+                      }
+                    })}
+                    title="Send WhatsApp Confirmation"
+                    className="p-2 rounded-xl bg-espresso-850 hover:bg-emerald-950/40 text-champagne-400 hover:text-emerald-400 border border-champagne-500/20 hover:border-emerald-500/30 transition-colors"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    onClick={() => updateAppointmentStatus(apt.id, 'cancelled')}
+                    className="px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-mono transition-all"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 3. TODAY'S APPOINTMENTS SCHEDULE */}
       <div className="bg-espresso-900/80 rounded-3xl border border-champagne-500/20 p-6 shadow-xl">
         <div className="flex items-center justify-between mb-5">
@@ -320,6 +426,15 @@ export default function DashboardHome() {
 
                   {/* Quick Status and Actions */}
                   <div className="flex items-center space-x-2 self-end md:self-center">
+                    {apt.status === 'pending' && (
+                      <button
+                        onClick={() => updateAppointmentStatus(apt.id, 'confirmed')}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-mono transition-all"
+                      >
+                        Confirm Slot
+                      </button>
+                    )}
+
                     {apt.status === 'confirmed' && (
                       <button
                         onClick={() => updateAppointmentStatus(apt.id, 'in_chair')}
