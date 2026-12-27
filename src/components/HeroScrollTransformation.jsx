@@ -1,8 +1,7 @@
 import React, { Suspense, lazy, useEffect, useRef, useState, useCallback } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { STUDIO_CONFIG } from '../config/studioConfig';
-import { ArrowDown, Calendar, Sparkles, Play, Pause, RotateCcw } from 'lucide-react';
+import { ArrowDown } from 'lucide-react';
 
 // Deferred: three.js is ~450KB and purely decorative ambient polish behind the
 // hero video, so it shouldn't block first paint of the actual hero content.
@@ -56,15 +55,12 @@ const STAGE_DATA = [
  * - Interactive stage steppers & play/pause toggle
  * - Full viewport bleed (100vw x 100svh) with subtle cinematic parallax depth
  */
-export default function HeroScrollTransformation({ onBookClick, onExploreServices }) {
+export default function HeroScrollTransformation({ onExploreServices }) {
   const sectionRef = useRef(null);
   const videoRef = useRef(null);
 
   // States
   const [activeStageIndex, setActiveStageIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [playbackProgress, setPlaybackProgress] = useState(0);
-  const [hasCompleted, setHasCompleted] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [showAmbientCanvas, setShowAmbientCanvas] = useState(false);
 
@@ -107,8 +103,6 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
   const handleTransformationComplete = useCallback(() => {
     if (hasTriggeredTransitionRef.current) return;
     hasTriggeredTransitionRef.current = true;
-    setHasCompleted(true);
-    setIsPlaying(false);
 
     // Pause video at final royal reveal frame
     if (videoRef.current) {
@@ -147,22 +141,19 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
       if (hasTriggeredTransitionRef.current) return;
       const playPromise = video.play();
       if (playPromise !== undefined) {
-        playPromise
-          .then(() => setIsPlaying(true))
-          .catch(() => {
-            // Autoplay fallback: muted retry
-            video.muted = true;
-            video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
-          });
+        playPromise.catch(() => {
+          // Autoplay fallback: muted retry
+          video.muted = true;
+          video.play().catch(() => {});
+        });
       }
     };
 
-    // Synchronize stages and live progress with video time
+    // Synchronize stages with video time
     const handleTimeUpdate = () => {
       if (!video) return;
       const time = video.currentTime;
       const dur = video.duration || 9.96;
-      setPlaybackProgress(time / dur);
 
       const stage = getStageFromTime(time);
       setActiveStageIndex(prev => (prev !== stage ? stage : prev));
@@ -173,14 +164,10 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
       }
     };
 
-    const handlePlay = () => setIsPlaying(true);
-    const handlePause = () => setIsPlaying(false);
     const handleEnded = () => handleTransformationComplete();
 
     video.addEventListener('loadeddata', startPlayback);
     video.addEventListener('timeupdate', handleTimeUpdate);
-    video.addEventListener('play', handlePlay);
-    video.addEventListener('pause', handlePause);
     video.addEventListener('ended', handleEnded);
 
     if (video.readyState >= 2) {
@@ -190,8 +177,6 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
     return () => {
       video.removeEventListener('loadeddata', startPlayback);
       video.removeEventListener('timeupdate', handleTimeUpdate);
-      video.removeEventListener('play', handlePlay);
-      video.removeEventListener('pause', handlePause);
       video.removeEventListener('ended', handleEnded);
     };
   }, [getStageFromTime, handleTransformationComplete]);
@@ -211,7 +196,6 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
         wasScrolledDownRef.current = true;
         if (!video.paused) {
           video.pause();
-          setIsPlaying(false);
         }
       } 
       // 2. When user scrolls back UP into the hero section (<= 100px from top)
@@ -220,18 +204,14 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
 
         // Reset video to initial stage (t = 0, Stage 01 - The Raw Canvas)
         hasTriggeredTransitionRef.current = false;
-        setHasCompleted(false);
         setIsTransitioning(false);
         setActiveStageIndex(0);
-        setPlaybackProgress(0);
 
         video.currentTime = 0.001;
-        video.play()
-          .then(() => setIsPlaying(true))
-          .catch(() => {
-            video.muted = true;
-            video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
-          });
+        video.play().catch(() => {
+          video.muted = true;
+          video.play().catch(() => {});
+        });
       }
     };
 
@@ -242,15 +222,11 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
 
       wasScrolledDownRef.current = false;
       hasTriggeredTransitionRef.current = false;
-      setHasCompleted(false);
       setIsTransitioning(false);
       setActiveStageIndex(0);
-      setPlaybackProgress(0);
 
       video.currentTime = 0.001;
-      video.play()
-        .then(() => setIsPlaying(true))
-        .catch(() => {});
+      video.play().catch(() => {});
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
@@ -282,47 +258,6 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
 
     return () => ctx.revert();
   }, []);
-
-  // Jump to specific transformation stage
-  const handleJumpToStage = (idx) => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    hasTriggeredTransitionRef.current = false;
-    setHasCompleted(false);
-
-    const targetTime = STAGE_DATA[idx].startTime;
-    video.currentTime = targetTime;
-    video.play().then(() => setIsPlaying(true)).catch(() => {});
-    setActiveStageIndex(idx);
-  };
-
-  // Toggle Play / Pause
-  const handleTogglePlayPause = () => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    if (video.paused) {
-      hasTriggeredTransitionRef.current = false;
-      setHasCompleted(false);
-      video.play().then(() => setIsPlaying(true)).catch(() => {});
-    } else {
-      video.pause();
-      setIsPlaying(false);
-    }
-  };
-
-  // Replay transformation from beginning
-  const handleReplay = () => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    hasTriggeredTransitionRef.current = false;
-    setHasCompleted(false);
-    video.currentTime = 0.001;
-    video.play().then(() => setIsPlaying(true)).catch(() => {});
-    setActiveStageIndex(0);
-  };
 
   const currentStage = STAGE_DATA[activeStageIndex] || STAGE_DATA[0];
 
@@ -404,130 +339,24 @@ export default function HeroScrollTransformation({ onBookClick, onExploreService
       {/* 3. LOWER THIRD: EDITORIAL CAMPAIGN TYPOGRAPHY (Clear of Face)  */}
       {/* ============================================================== */}
       <div className="relative z-20 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 pb-6 sm:pb-10 flex flex-col justify-end">
-        
-        <div className="max-w-2xl">
-          {/* Stage Tagline */}
-          <div className="flex items-center space-x-3 mb-2">
-            <span className="text-[11px] sm:text-xs font-mono tracking-[0.3em] text-champagne-400 uppercase font-semibold">
-              {currentStage.kicker}
-            </span>
-            <span className="h-px w-8 bg-champagne-500/40 inline-block" />
-            <span className="text-[10px] sm:text-[11px] font-mono tracking-widest text-champagne-300/70 uppercase hidden sm:inline">
-              {currentStage.tag}
-            </span>
-          </div>
-
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           {/* Stage Title */}
-          <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl text-warmIvory font-light tracking-tight leading-[1.08] mb-2 sm:mb-3 transition-all duration-500">
+          <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl text-warmIvory font-light tracking-tight leading-[1.08] transition-all duration-500">
             {currentStage.title}
           </h1>
 
-          {/* Poetic Stage Description */}
-          <p className="text-xs sm:text-base text-champagne-200/90 font-light leading-relaxed max-w-xl mb-5 sm:mb-6 transition-all duration-500">
-            {currentStage.subtitle}
-          </p>
-
-          {/* Stepper & Actions Row */}
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-champagne-500/20">
-            
-            {/* Minimal 4-Stage Stepper Buttons + Play/Pause */}
-            <div className="flex items-center space-x-3 sm:space-x-4">
-              
-              {/* Play / Pause toggle */}
-              <button
-                onClick={handleTogglePlayPause}
-                className="p-1.5 rounded-full glass-panel text-champagne-300 hover:text-champagne-100 border border-champagne-500/30 transition-all"
-                title={isPlaying ? "Pause Video" : "Play Video"}
-                aria-label={isPlaying ? "Pause Video" : "Play Video"}
-              >
-                {isPlaying ? (
-                  <Pause className="w-3.5 h-3.5 text-champagne-400" />
-                ) : (
-                  <Play className="w-3.5 h-3.5 text-champagne-400 fill-champagne-400" />
-                )}
-              </button>
-
-              {/* 4 Interactive Stage Pills */}
-              {STAGE_DATA.map((st, idx) => (
-                <button
-                  key={st.stageNumber}
-                  onClick={() => handleJumpToStage(idx)}
-                  className="group py-1.5 focus:outline-none flex items-center space-x-1.5"
-                  aria-label={`Jump to ${st.title}`}
-                >
-                  <span className={`text-[10px] sm:text-xs font-mono tracking-wider transition-colors ${
-                    activeStageIndex === idx ? 'text-champagne-100 font-bold' : 'text-champagne-500/60 group-hover:text-champagne-300'
-                  }`}>
-                    {st.stageNumber}
-                  </span>
-                  <div className={`h-[2px] rounded-full transition-all duration-300 ${
-                    activeStageIndex === idx 
-                      ? 'w-8 sm:w-12 bg-champagne-400 shadow-sm shadow-champagne-500' 
-                      : 'w-4 sm:w-6 bg-champagne-500/25 group-hover:bg-champagne-500/50'
-                  }`} />
-                </button>
-              ))}
-
-              {/* Replay button */}
-              <button
-                onClick={handleReplay}
-                className="p-1.5 rounded-full text-champagne-400/70 hover:text-champagne-200 hover:bg-champagne-500/10 transition-all flex items-center space-x-1"
-                title="Replay from start"
-                aria-label="Replay transformation from start"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                {hasCompleted && <span className="text-[10px] font-mono uppercase tracking-wider hidden md:inline">Replay</span>}
-              </button>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="flex items-center space-x-3">
-              <button
-                onClick={onExploreServices}
-                className="px-4 sm:px-5 py-2 rounded-full text-[11px] sm:text-xs font-mono uppercase tracking-[0.18em] glass-panel text-champagne-200 hover:text-champagne-100 hover:border-champagne-500/60 transition-all backdrop-blur-md"
-              >
-                Explore Services
-              </button>
-
-              <button
-                onClick={() => onBookClick(null, "Hair & Bridal")}
-                className="px-5 sm:px-6 py-2 rounded-full text-[11px] sm:text-xs font-mono uppercase tracking-[0.18em] bg-champagne-500 text-espresso-950 font-bold hover:bg-champagne-400 transition-all shadow-lg shadow-champagne-500/30 flex items-center space-x-1.5"
-              >
-                <Calendar className="w-3.5 h-3.5" />
-                <span>Book Appointment</span>
-              </button>
-            </div>
-
-          </div>
-
-        </div>
-
-        {/* Live Transformation Film Progress Line */}
-        <div className="w-full mt-4 h-[2px] bg-champagne-500/10 rounded-full overflow-hidden">
-          <div 
-            className="h-full bg-gradient-to-r from-champagne-500 via-warmIvory to-champagne-400 transition-all duration-150"
-            style={{ width: `${Math.min(100, Math.max(0, playbackProgress * 100))}%` }}
-          />
-        </div>
-
-        {/* Bottom Edge Indicator - Unhurried Natural Scroll Guide */}
-        <div className="w-full pt-3 flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.25em] text-champagne-400/70">
-          <div className="flex items-center space-x-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-champagne-500 animate-pulse" />
-            <span>CINEMATIC SALON TRANSFORMATION • GOODLUCK CHOWK</span>
-          </div>
-
-          <div 
+          {/* Bottom Edge Indicator - Unhurried Natural Scroll Guide */}
+          <button
+            type="button"
             onClick={onExploreServices}
-            className="flex items-center space-x-2 text-champagne-400 cursor-pointer hover:text-champagne-200 transition-colors"
+            className="self-end flex items-center space-x-2 text-[10px] font-mono uppercase tracking-[0.25em] text-champagne-400 hover:text-champagne-200 transition-colors cursor-pointer"
           >
             <span className="hidden sm:inline">SCROLL TO EXPLORE STUDIO</span>
             <span className="animate-bounce inline-block">
               <ArrowDown className="w-3.5 h-3.5 text-champagne-500" />
             </span>
-          </div>
+          </button>
         </div>
-
       </div>
 
     </section>
